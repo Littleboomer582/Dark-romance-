@@ -832,6 +832,7 @@ scene.environmentIntensity = 0.6;
 vmScene.add(new THREE.HemisphereLight(0xe8e4d8, 0x4a4030, 0.9));
 const vmSun = new THREE.DirectionalLight(0xfff0d8, 2.2); vmSun.position.set(0.6, 1, 0.5); vmScene.add(vmSun);
 const vmFill = new THREE.DirectionalLight(0xc8d4ff, 0.5); vmFill.position.set(-1, 0.3, -0.4); vmScene.add(vmFill);
+const vmRim = new THREE.DirectionalLight(0xfff2dc, 1.1); vmRim.position.set(0.3, 0.7, -1); vmScene.add(vmRim); // rim light: edges of the gun catch the light
 const vmMuzzleLight = new THREE.PointLight(0xffb060, 0, 60, 1.5); vmScene.add(vmMuzzleLight);
 const muzzleLight = new THREE.PointLight(0xffb060, 0, 420, 1.6);
 

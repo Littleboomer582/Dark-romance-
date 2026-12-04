@@ -72,6 +72,15 @@ An online **team-vs-team** (Allies vs Axis) **first-person** 3D WWII shooter bui
     - **Rifles:** the FAL's vented handguard and left-side charging handle; the one-piece wood stock and op-rod of the M14.
     - **Snipers:** the L96 thumbhole stock, the WA2000 open frame, and the Barrett's lightening cuts and carry handle.
     - **Shotguns:** the AA-12 carry handle, the KSG twin magazine tubes, the SPAS-12 perforated heat shield, and the M1887's lever and exposed hammer.
+  - **WWII guns:**
+    - **Thompson M1A1:** separate receiver and trigger frame, a protected peep sight and a side cocking knob.
+    - **MP40:** ribbed magazine housing, grooved bakelite lower, barrel nut, and a folding stock with a hinge.
+    - **StG 44:** stamped ribs, a gas tube running to the front sight block, and a bakelite grip.
+    - **BAR:** gas cylinder, grooved fore-end, folded bipod and butt skid.
+    - **Trench Gun:** exposed hammer and bayonet lug.
+    - **Double-barreled shotgun:** straight English stock with checkering, top lever and double triggers.
+    - **.357 revolver:** frame with a see-through cylinder window, full underlug, vent rib, ramp front sight, and a finger-groove wood grip with medallions.
+  - **Materials and lighting:** shinier blued steel and polished parts reflect studio strip lights, and a rim light on your first-person gun picks out its edges.
   - **Pistols** have a separate slide and frame:
     - Bevelled or rounded slide noses and cocking serrations, with an ejection port and extractor.
     - Accessory rails, round, square or hooked trigger guards, beavertails, and grip panels with screws.

@@ -2864,11 +2864,11 @@ function materials() {
   holesR.repeat.set(3, 3); holesO.repeat.set(2, 2);
   const steel = (color, r, m, env) => new THREE.MeshStandardMaterial({ color, metalness: m == null ? 0.85 : m, roughness: r, roughnessMap: rough, envMapIntensity: env == null ? 0.28 : env });
   MAT = {
-    blued: steel(0x141619, 0.5),
-    blued2: steel(0x22252a, 0.55),
+    blued: steel(0x141619, 0.42, 0.85, 0.45),
+    blued2: steel(0x22252a, 0.48, 0.85, 0.42),
     park: new THREE.MeshStandardMaterial({ color: 0x3e3f37, metalness: 0.55, roughness: 0.78, roughnessMap: roughMatte, envMapIntensity: 0.4 }),
     paint: new THREE.MeshStandardMaterial({ color: 0x1b1c1d, metalness: 0.35, roughness: 0.62, roughnessMap: roughMatte, envMapIntensity: 0.4 }),
-    bright: steel(0x8c9095, 0.3, 1, 0.5),
+    bright: steel(0x9a9ea3, 0.22, 1, 0.75),
     caseHard: steel(0x5a5650, 0.32, 0.95, 0.6),
     walnut: new THREE.MeshPhysicalMaterial({ map: walnut, roughness: 0.48, clearcoat: 0.45, clearcoatRoughness: 0.35 }),
     birch: new THREE.MeshPhysicalMaterial({ map: birch, roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.4 }),
@@ -2919,6 +2919,8 @@ function makeEnvironment(renderer) {
   s.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })));
   const panel = (x, y, z, w, h, k) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(k, k, k * 0.95), side: THREE.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
   panel(20, 35, -10, 40, 18, 4); panel(-30, 18, 25, 22, 10, 2); panel(0, 10, 45, 30, 8, 1.6);
+  // studio strip lights: crisp highlight lines along barrels and receivers
+  panel(-10, 42, -20, 60, 3, 6); panel(35, 20, 30, 4, 30, 3); panel(-40, 30, -15, 3, 26, 2.5); panel(10, -20, 40, 50, 6, 0.8);
   const pm = new THREE.PMREMGenerator(renderer);
   const tex = pm.fromScene(s, 0.02).texture;
   pm.dispose();
@@ -3156,25 +3158,46 @@ function buildSMG(M, id, has) {
   const B = 1.7, g = new THREE.Group();
   let muzzleX, leftHand, magX = 6, magLen = 9, magCurve = 0, ejectPort = V(3, B + 0.9, 1.0);
   const charger = new THREE.Group();
-  if (id === 'thompson') {
-    g.add(ext([[-3, -0.2], [11, -0.2], [11, B + 0.6], [9.8, B + 1.05], [-1.2, B + 1.05], [-3, B + 0.6]], 2.7, M.blued, { bevel: 0.45 }));
+  if (id === 'thompson') { // M1A1: flat-top receiver, separate trigger frame, side cocking knob, protected rear sight
+    g.add(ext([[-3, 0.25], [11, 0.25], [11, B + 0.7], [10.5, B + 1.05], [-2.3, B + 1.05], [-3, B + 0.6]], 2.4, M.blued, { bevel: 0.4 }));
+    g.add(ext([[-2.7, 0.5], [6.4, 0.5], [6.4, -0.55], [3.8, -0.55], [3.1, -0.95], [-1.6, -0.95], [-2.7, -0.2]], 2.3, M.blued2, { bevel: 0.25 })); // trigger frame
+    g.add(rbox(3.4, 1.5, 2.5, M.blued, 6.6, -0.05, 0, 0.25)); // magazine well
+    g.add(box(10, 0.07, 2.44, M.dark, 3.8, 0.42, 0)); // receiver / frame seam
+    g.add(box(3.2, 0.75, 0.08, M.dark, 4.6, B + 0.45, 1.22)); // ejection port (right)
+    g.add(box(6, 0.18, 0.08, M.dark, 4.5, B + 0.75, 1.22)); // cocking slot (right)
+    lever(M, g, -0.8, -0.05, -1.2, 1.3, -0.4); lever(M, g, 1.0, 0.05, -1.2, 1.2, 0.35); // selector + safety (left)
+    pin(M, g, -2.1, 0.0, 1.2); pin(M, g, 5.6, 0.0, 1.2);
     g.add(buttstock(M, { len: 13, top: B + 0.9, h: 4.8, drop: 1.4 }));
     g.add(pistolGrip(M, 0.6, -0.1, M.walnut));
-    g.add(ext([[11, B - 0.6], [17, B - 0.6], [17.4, B - 1.6], [16.6, B - 2.4], [11.3, B - 2.4]], 2.4, M.walnut, { bevel: 0.6 })); // handguard
-    g.add(lathe([[0, 0.75], [10.5, 0.62], [10.5, 0.0]], M.blued, 11, B, 0, 20));
+    g.add(ext([[11, B - 0.6], [17, B - 0.6], [17.4, B - 1.6], [16.6, B - 2.4], [11.3, B - 2.4]], 2.4, M.walnut, { bevel: 0.6 })); // horizontal fore-end
+    for (let i = 0; i < 4; i++) g.add(box(0.15, 0.9, 2.45, M.dark, 12.4 + i * 1.1, B - 1.9, 0)); // finger grooves
+    g.add(ring(0.95, 0.22, M.blued, 11, B, 0)); // barrel nut
+    g.add(lathe([[0, 0.75], [3, 0.72], [3, 0.62], [10.5, 0.6], [10.5, 0.0]], M.blued, 11, B, 0, 20));
+    g.add(ring(0.62, 0.12, M.blued2, 21.2, B, 0));
     muzzleX = 21.5;
-    charger.add(sphere(0.55, M.bright, 5.5, B + 1.15, 0));
-    g.add(rearNotch(M, 0.5, B + 0.9, B + 2.25, 1.2));
-    if (!has('scope')) g.add(frontPost(M, muzzleX - 0.8, B + 0.4, B + 2.25));
+    charger.add(sphere(0.55, M.bright, 6.5, B + 0.75, 1.55)); charger.add(tube(0.2, 0.5, M.bright, 6.5, B + 0.75, 1.2).rotateY(Math.PI / 2));
+    // protected rear peep sight
+    for (const z of [-0.6, 0.6]) g.add(box(1.1, 1.3, 0.16, M.blued, -1.6, B + 1.6, z));
+    g.add(box(0.9, 0.5, 1.0, M.blued, -1.6, B + 1.25, 0)); g.add(ring(0.28, 0.1, M.blued, -1.6, B + 2.25, 0));
+    if (!has('scope')) { g.add(frontPost(M, muzzleX - 0.8, B + 0.4, B + 2.25)); }
+    g.add(ring(0.4, 0.1, M.blued, -10, -0.8, 0)); // sling swivel
     leftHand = V(14, B - 2.4, -0.3);
-    magX = 6.5; magLen = 9;
-  } else if (id === 'mp40') {
+    magX = 6.6; magLen = 9;
+  } else if (id === 'mp40') { // tube receiver, ribbed magazine housing, bakelite lower, under-folding stock, barrel rest
     g.add(tube(1.25, 14, M.paint, -3, B, 0, 1.25, 24));
-    g.add(ext([[-1.8, -0.2], [9.5, -0.2], [9.5, B - 0.6], [-1.8, B - 0.6]], 2.4, M.bakelite, { bevel: 0.35 })); // lower
+    g.add(ring(1.32, 0.18, M.paint, 10.8, B, 0)); g.add(lathe([[0, 1.32], [0.8, 1.32], [1.2, 0.9], [1.2, 0]], M.paint, 10.8, B, 0, 20)); // barrel nut
+    g.add(lathe([[0, 1.3], [0.6, 1.0], [0.6, 0]], M.paint, -3.6, B, 0, 20)); // rear cap
+    g.add(box(8.5, 0.32, 0.12, M.dark, 4.2, B + 0.2, -1.25)); // cocking slot (left)
+    g.add(box(0.5, 0.75, 0.12, M.dark, 0.1, B + 0.5, -1.25)); // safety notch
+    g.add(ext([[-1.8, -0.2], [9.5, -0.2], [9.5, B - 0.7], [-1.8, B - 0.7]], 2.45, M.bakelite, { bevel: 0.3 })); // bakelite lower
+    for (let i = 0; i < 6; i++) g.add(box(0.12, 0.7, 2.48, M.dark, 1.5 + i * 1.1, 0.6, 0));
+    const mh = rbox(3.4, 4.2, 2.5, M.paint, 6.2, -1.9, 0, 0.25); g.add(mh); // magazine housing
+    for (let i = 0; i < 5; i++) g.add(box(3.46, 0.14, 2.56, M.dark, 6.2, -0.4 - i * 0.7, 0));
     g.add(pistolGrip(M, 0.4, -0.1, M.bakelite, 5.2, 0.6));
-    // folding wire stock
+    // folding stock (open), with hinge and curved butt
     for (const z of [-0.8, 0.8]) g.add(tube(0.22, 12, M.paint, -15, B - 0.2 - (z > 0 ? 1.4 : 0), z));
-    g.add(rbox(0.7, 4.2, 2.3, M.paint, -15.2, B - 1.6, 0, 0.2));
+    g.add(rbox(1.2, 1.6, 2.4, M.paint, -2.8, B - 0.9, 0, 0.3));
+    g.add(ext([[-15.6, B + 0.4], [-14.9, B + 0.4], [-14.9, B - 3.9], [-15.6, B - 3.9]], 2.4, M.paint, { bevel: 0.25 }));
     g.add(lathe([[0, 0.7], [9, 0.55], [9, 0]], M.blued, 11, B, 0, 18));
     g.add(rbox(1.6, 1.2, 1.8, M.paint, 18.8, B - 1.1, 0, 0.2)); // barrel rest
     muzzleX = 20;
@@ -3215,28 +3238,45 @@ function buildAR(M, id, has) {
   const B = 1.8, g = new THREE.Group();
   const charger = new THREE.Group();
   let muzzleX, leftHand, mag;
-  if (id === 'stg44') {
+  if (id === 'stg44') { // stamped receiver with ribs, long gas tube to the front sight, bakelite grip
     g.add(ext([[-3, -0.2], [9, -0.2], [10.5, B - 0.5], [14, B - 0.5], [14, B + 0.9], [12, B + 1.15], [-2, B + 1.15], [-3, B + 0.8]], 2.5, M.paint, { bevel: 0.35 }));
-    g.add(tube(0.75, 12, M.paint, 12, B + 0.9, 0)); // gas tube
+    for (const y of [B + 0.55, 0.5]) g.add(box(12, 0.12, 2.56, M.dark, 4, y, 0)); // stamping ribs
+    g.add(rbox(3.6, 1.6, 2.6, M.paint, 5.6, -0.2, 0, 0.25)); // magazine well
+    g.add(box(3, 0.7, 0.08, M.dark, 3.5, B + 0.5, 1.29)); // ejection port (right)
+    g.add(box(5, 0.22, 0.08, M.dark, 7, B + 0.75, -1.29)); // cocking slot (left)
+    lever(M, g, 0.2, B - 0.85, -1.3, 1.4, 0.3);
+    pin(M, g, -2.2, 0.1, 1.28); pin(M, g, 8.4, 0.2, 1.28);
+    g.add(tube(0.75, 9.5, M.paint, 12, B + 0.9, 0)); g.add(lathe([[0, 0.75], [0.6, 0.5], [0.6, 0]], M.paint, 21.5, B + 0.9, 0, 14)); // gas tube + plug
     g.add(lathe([[0, 0.65], [10, 0.55], [10, 0]], M.blued, 12, B, 0, 18));
-    g.add(ext([[11, B - 0.6], [19, B - 0.6], [19, B + 0.2], [11, B + 0.2]], 2.2, M.paint, { bevel: 0.3 }));
+    g.add(ext([[11, B - 0.6], [19, B - 0.6], [19, B + 0.2], [11, B + 0.2]], 2.2, M.paint, { bevel: 0.3 })); // handguard
+    for (let i = 0; i < 5; i++) g.add(box(0.14, 0.6, 2.24, M.dark, 12.2 + i * 1.4, B - 0.2, 0));
+    g.add(rbox(1.1, 1.6, 1.4, M.paint, 21.4, B + 0.4, 0, 0.2)); // front sight block
+    g.add(ring(0.6, 0.12, M.blued2, 22.2, B, 0)); // muzzle nut
     g.add(buttstock(M, { len: 13, top: B + 1.0, h: 4.6, drop: 1.0, mat: M.walnut }));
     g.add(pistolGrip(M, 0.5, -0.15, M.bakelite, 5.4, 0.7));
+    g.add(ring(0.45, 0.1, M.blued, -2.6, B + 1.5, 0)); // rear sling loop
     muzzleX = 22.5;
-    charger.add(rbox(0.6, 0.6, 1.4, M.bright, 6, B + 0.7, -1.7, 0.2));
+    charger.add(rbox(0.6, 0.6, 1.4, M.bright, 6, B + 0.75, -1.7, 0.2));
     g.add(rearNotch(M, 4, B + 1.3, B + 2.4, 1.3));
     if (!has('scope')) g.add(frontPost(M, muzzleX - 1, B + 0.5, B + 2.4, true));
     leftHand = V(15, B - 2.0, -0.3);
     mag = magazine(M, has('extmag') ? 15 : 11, 2.8, 1.8, 0.28, M.paint);
     mag.position.set(5.5, -0.15, 0);
-  } else { // BAR
+  } else { // BAR M1918A2: gas cylinder, ribbed fore-end, bipod at the muzzle, monopod butt skid
     g.add(ext([[-3, -0.6], [15, -0.6], [15, B + 1.1], [-3, B + 1.3]], 2.7, M.blued, { bevel: 0.35 }));
+    g.add(box(18, 0.1, 2.76, M.dark, 6, 0.2, 0));
+    g.add(rbox(4.8, 1.0, 2.8, M.blued, 7.2, -0.7, 0, 0.2)); // magazine well
+    g.add(box(4, 0.25, 0.1, M.dark, 6, B, -1.37)); // cocking slot (left)
+    lever(M, g, 1.6, 0.4, -1.4, 1.6, 0.35); pin(M, g, -2.4, 0.3, 1.38); pin(M, g, 12.8, 0.3, 1.38);
     g.add(buttstock(M, { len: 14, top: B + 1.1, h: 5.2, drop: 1.2, mat: M.walnut }));
+    g.add(ext([[-14.6, -3.6], [-12.6, -3.6], [-12.9, -5.2], [-14.2, -5.2]], 0.5, M.blued, { bevel: 0.1 })); // butt skid
     g.add(triggerGroup(M, 0.6, -0.6, M.blued, true));
     g.add(ext([[14, B - 1.2], [22, B - 1.2], [22, B - 3.1], [14.5, B - 3.4]], 2.6, M.walnut, { bevel: 0.6 }));
+    for (let i = 0; i < 6; i++) g.add(box(0.16, 1.2, 2.66, M.dark, 15 + i * 1.2, B - 2.3, 0)); // fore-end grooves
     g.add(lathe([[0, 0.8], [18, 0.65], [18, 0]], M.blued, 15, B, 0, 18));
-    g.add(tube(0.55, 10, M.blued, 22, B - 1.2, 0));
+    g.add(tube(0.55, 10, M.blued, 22, B - 1.2, 0)); g.add(rbox(1.2, 2.0, 1.4, M.blued, 32.2, B - 0.5, 0, 0.2)); // gas cylinder + block
     g.add(lathe([[0, 0.7], [1.6, 1.0], [2.4, 1.0], [2.4, 0]], M.blued, 33, B, 0, 16)); // flash hider
+    for (const sd of [-1, 1]) { const leg = new THREE.Group(); leg.position.set(32, B - 0.6, sd * 0.8); leg.add(tube(0.22, 9, M.blued, 0, 0, 0)); leg.add(rbox(1.2, 0.3, 0.8, M.blued, 9, 0, 0, 0.1)); leg.rotation.set(sd * 0.1, 0, Math.PI + 0.25); g.add(leg); } // bipod folded back
     muzzleX = 35.4;
     charger.add(rbox(1, 0.8, 1.4, M.bright, 6, B, -1.8, 0.2));
     g.add(rearNotch(M, -1, B + 1.3, B + 2.3, 1.5));
@@ -4119,14 +4159,22 @@ function buildShotgun(M, id, has) {
     pump.position.set(8.5, B - 1.3, 0);
     g.add(pump);
     g.add(sphere(0.25, M.bright, 30.6, B + 0.9, 0)); // bead sight
+    const hm = ext([[0, 0], [0.6, 0], [0.4, 1.1], [-0.6, 1.5], [-0.8, 1.2], [-0.2, 0.9]], 0.5, M.caseHard, { bevel: 0.1 }); hm.position.set(-2.6, B + 0.9, 0); g.add(hm); // exposed hammer
+    g.add(rbox(2.2, 0.8, 0.9, M.park, 27.6, B - 0.95, 0, 0.15)); // bayonet lug
+    g.add(box(3.6, 0.7, 0.08, M.dark, 3.2, B + 0.3, 1.42)); // ejection port
+    g.add(ring(0.75, 0.15, M.park, 24, B - 1.4, 0)); // magazine tube cap
     const leftHand = V(11.5, B - 2.6, -0.3);
     return finish(g, { muzzle: V(31, B, 0), sightH: B + 1.15, B, rightHand: V(-3, -1.8, 0), leftHand, ejectPort: V(2.5, B + 0.5, 1.2), action: 'pump', parts: { pump }, shell: true, scopeX: 0, scopeBase: B + 1.4 });
   }
   // double barrel
-  g.add(buttstock(M, { len: 14, top: B + 0.9, h: 5.2, drop: 1.6, mat: M.walnut }));
-  g.add(ext([[-3, B + 0.9], [-1, B + 1.0], [-1.5, -0.6], [-3.4, -3.6], [-5, -3.6], [-6, -1]], 2.6, M.walnut, { bevel: 0.6 }));
+  g.add(ext([[-1, B + 1.0], [-4, B + 0.7], [-16, B - 0.4], [-16.6, B - 0.3], [-16.6, B - 5.4], [-15.6, B - 5.6], [-6, B - 2.6], [-2, B - 1.7], [-1, -0.6]], 2.6, M.walnut, { bevel: 0.6 })); // straight English stock
+  g.add(box(0.5, 5.2, 2.65, M.blued, -16.8, B - 2.9, 0)); // butt plate
+  g.add(ext([[-1, B + 1.25], [0.6, B + 1.25], [0.6, B + 1.5], [-0.6, B + 1.7], [-1.6, B + 1.45]], 1.0, M.caseHard, { bevel: 0.12 })); // top lever
+  g.add(box(4.2, 0.3, 0.6, M.caseHard, -2.4, B + 1.05, 0)); // tang
+  for (let i = 0; i < 12; i++) g.add(box(0.12, 0.12, 2.0, M.dark, -6.2 + i * 0.25, -0.5 + (i % 2) * 0.3, 0)); // wrist checkering
   g.add(ext([[-1, -0.6], [3.5, -0.6], [3.5, B + 1.3], [-1, B + 1.3]], 2.9, M.caseHard, { bevel: 0.35 })); // case-hardened action
   g.add(triggerGroup(M, 0.2, -0.6, M.blued, true));
+  { const t2 = ext([[0, 0], [0.35, 0], [0.15, -1.2], [-0.25, -1.45], [-0.1, -1.1]], 0.35, M.blued, { bevel: 0.08 }); t2.position.set(1.4, -0.6, 0); g.add(t2); } // second trigger
   const barrels = new THREE.Group(); barrels.position.set(3.4, -0.2, 0);
   for (const z of [-0.8, 0.8]) barrels.add(lathe([[0, 0.85], [22, 0.78], [22, 0]], M.blued, 0, B + 0.2, z, 20));
   barrels.add(box(22, 0.5, 0.6, M.blued, 11, B + 1.0, 0)); // rib
@@ -4142,20 +4190,26 @@ function buildPistol(M, id, has) {
   const slide = new THREE.Group();
   let muzzleX;
   if (id === 'revolver') {
-    g.add(ext([[-2.2, 0.2], [2.4, 0.2], [2.4, 2.6], [-1.6, 2.6], [-2.6, 1.6]], 1.6, M.blued, { bevel: 0.3 }));
+    g.add(holed([[-3.1, 1.4], [-2.4, 0.1], [2.4, 0.1], [2.7, 0.6], [2.7, 2.9], [2.3, 3.35], [-1.9, 3.35], [-2.8, 2.6]], [[[-1.55, 0.35], [2.0, 0.35], [2.0, 2.95], [-1.55, 2.95]]], 1.6, M.blued, 0.25));
+    g.add(box(3.4, 0.12, 1.0, M.dark, 0.3, 3.38, 0)); // top-strap sight groove
+    g.add(rbox(0.9, 0.5, 0.3, M.blued, -1.9, 1.5, -0.9, 0.1)); // cylinder latch (left)
     const cyl = new THREE.Group(); cyl.position.set(0.2, 1.5, 0);
     const c = lathe([[0, 0.3], [0.15, 1.35], [0.4, 1.45], [3.1, 1.45], [3.35, 1.35], [3.5, 0.3]], M.blued, -1.6, 0, 0, 24);
     cyl.add(c);
     for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + Math.PI / 6; cyl.add(box(2.2, 0.35, 0.35, M.dark, 0.15, Math.cos(a) * 1.42, Math.sin(a) * 1.42)); } // flutes
     g.add(cyl);
-    g.add(lathe([[0, 0.55], [6.2, 0.5], [6.2, 0]], M.blued, 2.2, B + 0.6, 0, 16));
-    g.add(rbox(5.5, 0.6, 0.9, M.blued, 4.8, B - 0.1, 0, 0.2)); // ejector shroud
-    g.add(box(0.25, 0.6, 0.25, M.blued, 8.0, B + 1.3, 0));
+    g.add(lathe([[0, 0.6], [6.2, 0.55], [6.2, 0]], M.blued, 2.2, B + 0.6, 0, 16));
+    g.add(rbox(6.1, 1.2, 1.05, M.blued, 5.25, B - 0.15, 0, 0.3)); // full-length underlug
+    g.add(rbox(6.1, 0.35, 0.6, M.blued, 5.25, B + 1.18, 0, 0.1)); // vent rib
+    g.add(ext([[0, 0], [0.9, 0], [0.9, 0.7], [0.4, 0.75]], 0.3, M.blued, { bevel: 0.05 })); g.children[g.children.length - 1].position.set(7.4, B + 1.25, 0); // ramp front sight
+    g.add(mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.4, 14).rotateZ(Math.PI / 2), M.dark, 8.45, B + 0.6, 0)); // muzzle crown
     muzzleX = 8.4;
     const hammer = rbox(0.8, 1.2, 0.5, M.blued, -2.4, 2.8, 0, 0.15); hammer.rotation.z = 0.5; g.add(hammer);
-    g.add(ext([[-2.4, 1.3], [-0.8, 0.4], [-1.5, -3.9], [-3.3, -4.3], [-3.7, -3.4], [-3.2, 0.2]], 1.7, M.gripWood, { bevel: 0.5 }));
+    g.add(ext([[-2.5, 0.4], [-0.9, 0.3], [-1.0, -0.8], [-0.7, -1.4], [-1.1, -2.0], [-0.9, -2.6], [-1.3, -3.3], [-1.4, -4.2], [-3.4, -4.4], [-3.8, -3.6], [-3.2, 0.2]], 1.9, M.gripWood, { bevel: 0.55 })); // rounded wood grip, finger grooves
+    for (const z of [-1, 1]) g.add(mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.1, 14).rotateX(Math.PI / 2), M.bright, -2.4, -1.4, z * 0.97)); // medallions
     g.add(triggerGroup(M, 0.4, 0.2, M.blued));
-    return finish(g, { muzzle: V(muzzleX, B + 0.6, 0), sightH: B + 1.6, B: B + 0.6, rightHand: V(-1.9, -1.8, 0), leftHand: V(-1.9, -3.0, -1.7), ejectPort: V(-1, 1.5, -1.5), action: 'revolver', parts: { cyl }, pistol: true });
+    for (const z of [-0.32, 0.32]) g.add(box(0.5, 0.5, 0.26, M.blued, -1.5, 3.6, z)); // rear notch on the top strap
+    return finish(g, { muzzle: V(muzzleX, B + 0.6, 0), sightH: B + 2.0, B: B + 0.6, rightHand: V(-1.9, -1.8, 0), leftHand: V(-1.9, -3.0, -1.7), ejectPort: V(-1, 1.5, -1.5), action: 'revolver', parts: { cyl }, pistol: true });
   }
   const spec = {
     colt: { len: 8.6, h: 1.55, grip: M.gripWood, frame: M.park, slideMat: M.park, guard: 'round', hammer: 'spur', front: 'square', gripSafety: true, thumbSafety: true, beaver: true },
@@ -5452,6 +5506,7 @@ scene.environmentIntensity = 0.6;
 vmScene.add(new THREE.HemisphereLight(0xe8e4d8, 0x4a4030, 0.9));
 const vmSun = new THREE.DirectionalLight(0xfff0d8, 2.2); vmSun.position.set(0.6, 1, 0.5); vmScene.add(vmSun);
 const vmFill = new THREE.DirectionalLight(0xc8d4ff, 0.5); vmFill.position.set(-1, 0.3, -0.4); vmScene.add(vmFill);
+const vmRim = new THREE.DirectionalLight(0xfff2dc, 1.1); vmRim.position.set(0.3, 0.7, -1); vmScene.add(vmRim); // rim light: edges of the gun catch the light
 const vmMuzzleLight = new THREE.PointLight(0xffb060, 0, 60, 1.5); vmScene.add(vmMuzzleLight);
 const muzzleLight = new THREE.PointLight(0xffb060, 0, 420, 1.6);
 
