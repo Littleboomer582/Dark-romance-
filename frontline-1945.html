@@ -202,6 +202,16 @@ body.hardcore #bottomLeft, body.hardcore #ammo { display: none; }
 #opOptions { flex: 1 1 300px; min-width: 0; }
 @media (max-width: 700px) { #opPreview { width: 100%; height: 300px; } }
 #opPreview { position: static; inset: auto; }
+.lvl-badge { position: relative; display: inline-block; margin-bottom: 6px; padding: 3px 10px 6px; border: 1px solid var(--accent); border-radius: 6px; color: #ffe2a4; font-size: 13px; overflow: hidden; }
+.lvl-badge i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); }
+.rw-level { font-size: 18px; margin-bottom: 10px; }
+.rw-bar { height: 8px; background: #12110c; border: 1px solid var(--line); border-radius: 4px; margin: 6px 0; overflow: hidden; }
+.rw-bar i { display: block; height: 100%; background: linear-gradient(90deg, #b8862e, #ffd27a); }
+.rw-list { max-height: 52vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; }
+.rw-row { display: flex; gap: 12px; padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 14px; opacity: .6; }
+.rw-row.got { opacity: 1; }
+.rw-row .rw-lv { flex: 0 0 96px; color: #ffe2a4; font-weight: 600; }
+.rw-row em { color: #c8b98a; font-style: normal; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
 
 </style>
 </head>
@@ -230,6 +240,7 @@ body.hardcore #bottomLeft, body.hardcore #ammo { display: none; }
       <div class="row menu-row2">
         <button id="btnArmory" class="ghost">LOADOUT</button>
         <button id="btnOperator" class="ghost">OPERATOR</button>
+        <button id="btnRewards" class="ghost">REWARDS</button>
         <button id="btnSettings" class="ghost">SETTINGS</button>
       </div>
       <button id="install" class="ghost hidden">Install as app</button>
@@ -272,6 +283,16 @@ body.hardcore #bottomLeft, body.hardcore #ammo { display: none; }
         <button id="opRandom" class="ghost">Randomize</button>
       </div>
       <button id="opBack" class="big">DONE</button>
+    </div>
+  </div>
+
+  <!-- Level rewards -->
+  <div id="rewardsScreen" class="screen hidden">
+    <div class="panel wide">
+      <h2>Rewards</h2>
+      <div id="rwLevel" class="rw-level"></div>
+      <div id="rwList" class="rw-list"></div>
+      <button id="rwBack" class="big">DONE</button>
     </div>
   </div>
 
@@ -772,7 +793,37 @@ body.hardcore #bottomLeft, body.hardcore #ammo { display: none; }
       tactical: TACTICALS[lo.tactical] ? lo.tactical : 'flash',
       perks: PERK_SLOTS.map((ids, i) => (Array.isArray(lo.perks) && ids.includes(lo.perks[i]) ? lo.perks[i] : DEFAULT_PERKS[i])),
       op: cleanOperator(lo.op),
+      camo: CAMOS.some((c) => c.id === lo.camo) ? lo.camo : 'none',
+      reticle: RETICLES.some((c) => c.id === lo.reticle) ? lo.reticle : 'dot',
+      rcol: RETICLE_COLORS.some((c) => c.id === lo.rcol) ? lo.rcol : 'red',
     };
+  }
+  // ---- progression: XP from points, 50 levels, each unlocking camos, reticles and wearables
+  const MAX_LEVEL = 50;
+  const xpToNext = (level) => 400 + 80 * level;
+  function levelInfo(xp) {
+    let level = 1, left = Math.max(0, xp | 0);
+    while (level < MAX_LEVEL && left >= xpToNext(level)) { left -= xpToNext(level); level++; }
+    return { level, into: left, need: level >= MAX_LEVEL ? 0 : xpToNext(level), max: level >= MAX_LEVEL };
+  }
+  const item = ([id, name, lvl, extra]) => Object.assign({ id, name, lvl }, extra || {});
+  const CAMOS = [['none', 'No camo', 1], ['olive', 'Olive Drab', 2], ['woodland', 'Woodland', 4], ['desert', 'Desert Tan', 6], ['tiger', 'Tiger Stripe', 9],
+    ['splinter', 'Splinter', 12], ['arctic', 'Arctic', 15], ['digital', 'Digital', 18], ['urban', 'Urban', 21], ['redtiger', 'Red Tiger', 25],
+    ['bluetiger', 'Blue Tiger', 29], ['carbon', 'Carbon Fiber', 33], ['gold', 'Gold', 40], ['diamond', 'Diamond', 45], ['dark', 'Dark Matter', 50]].map(item);
+  const RETICLES = [['dot', 'Dot', 1], ['circle', 'Circle Dot', 3], ['chevron', 'Chevron', 7], ['cross', 'Crosshair', 11], ['tri', 'Triangle', 16],
+    ['ring', 'Ring', 20], ['tdot', 'T-Dot', 27], ['skull', 'Skull', 36], ['star', 'Star', 43]].map(item);
+  const RETICLE_COLORS = [['red', 'Red', 1, { hex: '#ff3020' }], ['green', 'Green', 13, { hex: '#40ff60' }], ['blue', 'Blue', 23, { hex: '#40a8ff' }],
+    ['yellow', 'Yellow', 31, { hex: '#ffe040' }], ['purple', 'Purple', 38, { hex: '#c060ff' }], ['white', 'White', 47, { hex: '#ffffff' }]].map(item);
+  // level needed for each operator option (wearables)
+  const OP_LOCKS = { skin: [1, 1, 1, 1, 1], face: [1, 2, 5, 10, 19], hair: [1, 1, 1, 1, 1], head: [1, 3, 14, 8, 17, 22, 1], uni: [1, 5, 10, 14, 24], gear: [1, 7, 1], acc: [1, 11, 16, 26, 30, 35, 39] };
+  const opLevel = (key, i) => (OP_LOCKS[key] && OP_LOCKS[key][i]) || 1;
+  function unlocksAt(level) {
+    const out = [];
+    for (const c of CAMOS) if (c.lvl === level && c.id !== 'none') out.push({ kind: 'Camo', name: c.name });
+    for (const c of RETICLES) if (c.lvl === level && c.lvl > 1) out.push({ kind: 'Reticle', name: c.name });
+    for (const c of RETICLE_COLORS) if (c.lvl === level && c.lvl > 1) out.push({ kind: 'Reticle color', name: c.name });
+    for (const k of Object.keys(OP_LOCKS)) OP_LOCKS[k].forEach((l, i) => { if (l === level && l > 1) out.push({ kind: OPERATOR[k].label, name: OPERATOR[k].opts[i] }); });
+    return out;
   }
   // custom operator: what your soldier looks like to everyone
   const OPERATOR = {
@@ -782,6 +833,7 @@ body.hardcore #bottomLeft, body.hardcore #ammo { display: none; }
     head: { label: 'Headgear', opts: ['Combat helmet', 'Helmet with net', 'Helmet and goggles', 'Field cap', 'Beret', 'Boonie hat', 'Bare head'] },
     uni: { label: 'Uniform', opts: ['Standard issue', 'Woodland camo', 'Desert', 'Winter whites', 'Night ops'] },
     gear: { label: 'Gear', opts: ['Webbing and pouches', 'Chest rig', 'Light (belt only)'] },
+    acc: { label: 'Accessory', opts: ['None', 'Shoulder radio', 'Headset', 'Sunglasses', 'Bandolier', 'Gas mask bag', 'Medic pouch'] },
   };
   const OP_KEYS = Object.keys(OPERATOR);
   function cleanOperator(op) {
@@ -1347,6 +1399,7 @@ body.hardcore #bottomLeft, body.hardcore #ammo { display: none; }
     hasLOS, hasLOS3, moveSpeed, applyMove, currentSpread, eyeHeight, bodyHeight, headZone, clamp,
     groundAt, stepMove, newMoveState, GRAVITY, JUMP_V, SPRINT_MAX,
     WEATHER, WEATHER_IDS, LETHALS, TACTICALS, PERKS, PERK_SLOTS, DEFAULT_PERKS, STARTER_CLASSES, streakCost, OPERATOR, OP_KEYS, cleanOperator, operatorCode,
+    MAX_LEVEL, xpToNext, levelInfo, CAMOS, RETICLES, RETICLE_COLORS, OP_LOCKS, opLevel, unlocksAt,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Shared = api;
@@ -1542,6 +1595,7 @@ class Room {
   equip(p) {
     p.loadout = p.pendingLoadout;
     p.guns = [makeGun(p.loadout.primary, p.loadout.atts, p.loadout.perks), makeGun(p.loadout.secondary, p.loadout.secAtts, p.loadout.perks)];
+    for (const gg of p.guns) gg.camo = p.loadout.camo || 'none';
     p.slot = 0; p.alive = false; p.respawnAt = Infinity;
   }
 
@@ -1777,6 +1831,7 @@ class Room {
     p.spawnProtectUntil = now + 2000;
     p.loadout = p.pendingLoadout;
     p.guns = [makeGun(p.loadout.primary, p.loadout.atts, p.loadout.perks), makeGun(p.loadout.secondary, p.loadout.secAtts, p.loadout.perks)];
+    for (const gg of p.guns) gg.camo = p.loadout.camo || 'none';
     p.rgren = p.guns[0].stats.rifleNades;
     p.nextRg = 0;
     Object.assign(p, S.newMoveState(p.x, p.y));
@@ -2341,7 +2396,7 @@ class Room {
         | (p.spawnProtectUntil > now ? 16 : 0) | (p.reloadEnd ? 32 : 0) | (p.stance === 1 ? 64 : 0) | (p.sprintActive ? 128 : 0)
         | (p.stance === 2 ? 256 : 0) | (p.slide > 0 ? 512 : 0) | (p.air ? 1024 : 0) | (p.para && p.z > 0 ? 2048 : 0)
         | (hasPerk(p, 'ghost') ? 4096 : 0) | (hasPerk(p, 'deadsilence') ? 8192 : 0) | (hasPerk(p, 'coldblooded') ? 16384 : 0);
-      ps.push({ i: p.id, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z: Math.round(p.z), a: +p.ang.toFixed(3), q: +(p.pitch || 0).toFixed(2), h: Math.ceil(p.hp), f: flags, w: this.gun(p).id + ':' + this.gun(p).stats.atts.join(',') });
+      ps.push({ i: p.id, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z: Math.round(p.z), a: +p.ang.toFixed(3), q: +(p.pitch || 0).toFixed(2), h: Math.ceil(p.hp), f: flags, w: this.gun(p).id + ':' + this.gun(p).stats.atts.join(',') + (this.gun(p).camo && this.gun(p).camo !== 'none' ? ':' + this.gun(p).camo : '') });
     }
     const base = {
       t: 's', p: ps, n: this.nades.map((n) => [n.x | 0, n.y | 0, n.h | 0, NADE_CODE[n.kind] || 0]), fz: (this.fires || []).map((f) => [f.x | 0, f.y | 0, f.id]), sk: (this.clouds || []).map((c) => [c.x | 0, c.y | 0, c.id, Math.max(0, c.until - now) | 0]), sv: (this.packs || []).map((k) => [k.x | 0, k.y | 0, k.id]), sc: [Math.floor(this.score.allies), Math.floor(this.score.axis)],
@@ -2355,7 +2410,7 @@ class Room {
         seq: p.lastSeq, x: p.x, y: p.y, alive: p.alive, hp: Math.ceil(p.hp), slot: p.slot, ammo: g.ammo, res: g.reserve,
         rl: p.reloadEnd ? Math.max(0, p.reloadEnd - now) / (p.reloadDur || g.stats.reload) : 0, nd: p.nades, td: p.tacs || 0, lt: (p.loadout || p.pendingLoadout).lethal, tt: (p.loadout || p.pendingLoadout).tactical, pk: (p.loadout || p.pendingLoadout).perks, fl: Math.max(0, (p.flashUntil || 0) - now), sn: Math.max(0, (p.stunUntil || 0) - now), rg: p.rgren || 0, team: p.team,
         ri: p.alive ? 0 : Math.max(0, p.respawnAt - now), kb: p.killedBy, kw: p.killedWith, kx: p.killerPos,
-        g: p.guns.map((x) => [x.id, x.stats.atts]),
+        g: p.guns.map((x) => [x.id, x.stats.atts, x.camo || 'none']),
         sp: p.sp || 0, ks: p.ks || [], ksl: (p.loadout || p.pendingLoadout).streaks,
         mv: [+p.z.toFixed(3), +p.vz.toFixed(3), +p.slide.toFixed(4), +p.sdx.toFixed(4), +p.sdy.toFixed(4), +p.slideCd.toFixed(4), p.pc ? 1 : 0, p.ps ? 1 : 0, p.pj ? 1 : 0, +(p.stam == null ? S.SPRINT_MAX : p.stam).toFixed(4), p.winded ? 1 : 0],
       };
@@ -2393,7 +2448,7 @@ function createBot(team, taken) {
     gun = { primary: id, atts: al.slice(0, Math.floor(Math.random() * 3)) };
   }
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
-  const extras = { lethal: pick(Object.keys(S.LETHALS)), tactical: pick(Object.keys(S.TACTICALS)), perks: S.PERK_SLOTS.map(pick), op: Object.fromEntries(S.OP_KEYS.map((k) => [k, Math.floor(Math.random() * S.OPERATOR[k].opts.length)])) };
+  const extras = { lethal: pick(Object.keys(S.LETHALS)), tactical: pick(Object.keys(S.TACTICALS)), perks: S.PERK_SLOTS.map(pick), camo: Math.random() < 0.6 ? pick(S.CAMOS).id : 'none', op: Object.fromEntries(S.OP_KEYS.map((k) => [k, Math.floor(Math.random() * S.OPERATOR[k].opts.length)])) };
   if (Math.random() < 0.3) Object.assign(gun, pick(S.STARTER_CLASSES).lo);
   p.pendingLoadout = S.sanitizeLoadout({ secondary: SECONDARIES[Math.floor(Math.random() * SECONDARIES.length)], ...extras, ...gun, streaks: streakPool.slice(0, 3) });
   p.bot = { nextScan: 0, target: null, acquiredAt: 0, aimErr: 0, strafe: 1, strafeUntil: 0, nextPath: 0, lastPos: null, stuckCheck: 0 };
@@ -4497,7 +4552,71 @@ function fxTextures() {
   return textures;
 }
 
-return { makeEnvironment, makeGun, mergeGun, animateGun, onShot, leftHandTarget, casingMesh, textures, fxTextures };
+// ================================================================ weapon camos (unlocked by levelling up)
+const CAMO_LOOKS = {
+  olive: { base: '#4a5236', solid: true },
+  woodland: { base: '#55603a', blobs: ['#2f3820', '#7a7448', '#1e1f16', '#5d4a30'] },
+  desert: { base: '#b39b6a', blobs: ['#8a7448', '#d2bf92', '#6e5a3a'] },
+  tiger: { base: '#5d6b3c', stripes: ['#1c2014', '#2c3420'] },
+  splinter: { base: '#7a7f68', shards: ['#4d5a3a', '#9a8e6a', '#5d4a34'] },
+  arctic: { base: '#e2e6e8', blobs: ['#b8bec4', '#8a929a', '#f6f8f9'] },
+  digital: { base: '#6a7058', pixels: ['#3f4636', '#8d9174', '#2b2f24', '#5a5e48'] },
+  urban: { base: '#7c7f82', blobs: ['#4c4f52', '#a6a9ab', '#2e3032'] },
+  redtiger: { base: '#9a2a20', stripes: ['#1a0e0c', '#4a120e'] },
+  bluetiger: { base: '#2a4f8a', stripes: ['#0c1424', '#14284a'] },
+  carbon: { base: '#1c1d1f', weave: true, metal: 0.35, rough: 0.35 },
+  gold: { base: '#d4a640', solid: true, metal: 1, rough: 0.22, flecks: '#f7e3a0' },
+  diamond: { base: '#bfe6f2', facets: ['#ffffff', '#8fd0e6', '#e6f6fb', '#5ab0d0'], metal: 0.85, rough: 0.08 },
+  dark: { base: '#14081f', swirl: ['#5a1a8a', '#9a40d8', '#2a0c48'], metal: 0.4, rough: 0.3, glow: true },
+};
+const camoCache = {};
+function camoMaterials(id) {
+  if (camoCache[id]) return camoCache[id];
+  const L = CAMO_LOOKS[id];
+  if (!L) return null;
+  const r = rng(id.length * 131 + 7);
+  const draw = (g, w, h) => {
+    g.fillStyle = L.base; g.fillRect(0, 0, w, h);
+    const wrapBlob = (x, y, rx, ry, a) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) { g.beginPath(); g.ellipse(x + dx, y + dy, rx, ry, a, 0, TAU); g.fill(); } };
+    if (L.blobs) for (let i = 0; i < 70; i++) { g.fillStyle = L.blobs[i % L.blobs.length]; wrapBlob(r() * w, r() * h, 10 + r() * 26, 6 + r() * 14, r() * 3); }
+    if (L.stripes) for (let i = 0; i < 26; i++) {
+      g.fillStyle = L.stripes[i % L.stripes.length]; const y0 = r() * h, len = 60 + r() * 120, x0 = r() * w, th = 4 + r() * 8;
+      g.beginPath(); g.moveTo(x0, y0);
+      for (let t = 0; t <= 1; t += 0.1) g.lineTo(x0 + t * len, y0 + Math.sin(t * 6 + i) * 6 - th * Math.sin(t * Math.PI));
+      for (let t = 1; t >= 0; t -= 0.1) g.lineTo(x0 + t * len, y0 + Math.sin(t * 6 + i) * 6 + th * Math.sin(t * Math.PI));
+      g.fill();
+    }
+    if (L.shards) for (let i = 0; i < 60; i++) { g.fillStyle = L.shards[i % L.shards.length]; const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 20 + r() * 40, y + (r() - 0.5) * 16); g.lineTo(x + 10 + r() * 20, y + 8 + r() * 14); g.fill(); }
+    if (L.pixels) for (let i = 0; i < 900; i++) { g.fillStyle = L.pixels[i % L.pixels.length]; const s = 6 * (1 + Math.floor(r() * 2)); g.fillRect(Math.floor(r() * w / 6) * 6, Math.floor(r() * h / 6) * 6, s, 6); }
+    if (L.weave) for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) { const on = ((x + y) / 8) % 2; g.fillStyle = on ? '#2c2e31' : '#121314'; g.fillRect(x, y, 8, 8); g.fillStyle = on ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.02)'; g.fillRect(x, y, on ? 8 : 3, on ? 3 : 8); }
+    if (L.flecks) for (let i = 0; i < 500; i++) { g.fillStyle = L.flecks; g.globalAlpha = 0.25 + r() * 0.4; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); g.globalAlpha = 1; }
+    if (L.facets) for (let i = 0; i < 140; i++) { g.fillStyle = L.facets[i % L.facets.length]; const x = r() * w, y = r() * h, s = 8 + r() * 18; g.beginPath(); g.moveTo(x, y - s); g.lineTo(x + s, y); g.lineTo(x, y + s * 0.6); g.lineTo(x - s * 0.8, y); g.fill(); }
+    if (L.swirl) for (let i = 0; i < 40; i++) { g.strokeStyle = L.swirl[i % L.swirl.length]; g.lineWidth = 2 + r() * 5; g.beginPath(); const x = r() * w, y = r() * h, rr = 10 + r() * 40; g.arc(x, y, rr, r() * TAU, r() * TAU + 3); g.stroke(); }
+  };
+  const mk = (rep) => {
+    const t = canvasTex(256, 256, draw, { repeat: [rep, rep] });
+    const m = new THREE.MeshStandardMaterial({ map: t, metalness: L.metal != null ? L.metal : 0.25, roughness: L.rough != null ? L.rough : 0.6, envMapIntensity: L.metal ? 1.2 : 0.4 });
+    if (L.glow) { m.emissive = new THREE.Color(0x3a1060); m.emissiveMap = t; m.emissiveIntensity = 0.5; }
+    return m;
+  };
+  return (camoCache[id] = { ext: mk(0.05), unit: mk(1) });
+}
+// Repaint a gun's metal, polymer and wood parts with a camo (glass, brass and sights keep their look).
+function applyCamo(gun, camo) {
+  if (!camo || camo === 'none') return gun;
+  const cm = camoMaterials(camo);
+  if (!cm) return gun;
+  const M = materials();
+  const paintable = new Set([M.blued, M.blued2, M.park, M.paint, M.poly, M.alu, M.stipple, M.stippleTan, M.polyTan, M.polyOd, M.walnut, M.birch, M.beech, M.bakelite, M.caseHard, M.gripWood, M.gripBlack]);
+  gun.group.traverse((o) => {
+    if (!o.isMesh || !paintable.has(o.material)) return;
+    o.material = o.geometry && o.geometry.type === 'ExtrudeGeometry' ? cm.ext : cm.unit;
+  });
+  gun.camo = camo;
+  return gun;
+}
+
+return { makeEnvironment, makeGun, mergeGun, animateGun, onShot, leftHandTarget, casingMesh, textures, fxTextures, applyCamo };
 })();
 
 /* Frontline 1945 — first-person browser / Android client */
@@ -4552,6 +4671,35 @@ let eraFilter = loadSaved('fl_era', 'all');
 const SECONDARY_IDS = Object.keys(S.WEAPONS).filter((k) => S.WEAPONS[k].secondary);
 const PRIMARY_IDS = Object.keys(S.WEAPONS).filter((k) => !S.WEAPONS[k].secondary);
 let loadout = S.sanitizeLoadout(loadSaved('fl_loadout', { primary: 'thompson', atts: ['grip', 'aperture'], secondary: 'colt', secAtts: [] }));
+queueMicrotask(() => { enforceUnlocks(loadout); });
+
+// ============================================================= progression: XP, levels and unlocks
+let progress = Object.assign({ xp: 0 }, loadSaved('fl_progress', {}));
+const myLevel = () => S.levelInfo(progress.xp).level;
+// keep only what your level has unlocked
+function enforceUnlocks(lo) {
+  const lv = S.levelInfo(progress.xp).level;
+  const locked = (list, id) => { const c = list.find((x) => x.id === id); return !c || c.lvl > lv; };
+  if (locked(S.CAMOS, lo.camo)) lo.camo = 'none';
+  if (locked(S.RETICLES, lo.reticle)) lo.reticle = 'dot';
+  if (locked(S.RETICLE_COLORS, lo.rcol)) lo.rcol = 'red';
+  if (lo.op) for (const k of S.OP_KEYS) if (S.opLevel(k, lo.op[k]) > lv) lo.op[k] = 0;
+  return lo;
+}
+function addXP(n, now) {
+  if (!(n > 0)) return;
+  const before = S.levelInfo(progress.xp);
+  progress.xp += Math.round(n);
+  save('fl_progress', progress);
+  const after = S.levelInfo(progress.xp);
+  for (let l = before.level + 1; l <= after.level; l++) {
+    const un = S.unlocksAt(l);
+    centerMsg = { text: `LEVEL UP!\nLevel ${l}` + (un.length ? '\nUnlocked: ' + un.map((u) => u.name).join(', ') : ''), t: now || performance.now() };
+    notice(`Level ${l} reached` + (un.length ? ' · unlocked ' + un.map((u) => `${u.kind.toLowerCase()} ${u.name}`).join(', ') : ''), true, now || performance.now());
+    tone(660, 0.12, 0.08, 'triangle'); setTimeout(() => tone(880, 0.12, 0.08, 'triangle'), 120); setTimeout(() => tone(1320, 0.25, 0.08, 'triangle'), 240);
+  }
+}
+const lockTag = (lvl) => '🔒 Lv ' + lvl;
 
 function buildLoadout(el) {
   let cls = S.WEAPONS[loadout.primary].cls;
@@ -4645,6 +4793,21 @@ function buildLoadout(el) {
     el.appendChild(sr);
     el.appendChild(div('lo-label', `Sidearm attachment (${loadout.secAtts.length}/${S.MAX_SEC_ATTACHMENTS})`));
     el.appendChild(attRow(loadout.secondary, loadout.secAtts, S.MAX_SEC_ATTACHMENTS, 'secAtts'));
+    const lv = myLevel();
+    const cosmeticRow = (label, list, key, swatch) => {
+      el.appendChild(div('lo-label', label));
+      const r = div('lo-atts');
+      for (const c of list) {
+        const lockedC = c.lvl > lv;
+        const b = btn(lockedC ? `${c.name} · ${lockTag(c.lvl)}` : c.name, loadout[key] === c.id, () => { loadout[key] = c.id; eqDesc = `${c.name} equipped.`; commit(); }, lockedC, lockedC ? `Unlocks at level ${c.lvl}` : c.name);
+        if (swatch && c.hex) b.style.borderLeft = '6px solid ' + c.hex;
+        r.appendChild(b);
+      }
+      el.appendChild(r);
+    };
+    cosmeticRow(`Weapon camo · level ${lv}`, S.CAMOS, 'camo');
+    cosmeticRow('Reticle (red dot / holographic sights)', S.RETICLES, 'reticle');
+    cosmeticRow('Reticle color', S.RETICLE_COLORS, 'rcol', true);
     const pickRow = (label, table, key) => {
       el.appendChild(div('lo-label', label));
       const r = div('lo-atts');
@@ -4872,7 +5035,7 @@ function showErr(msg) {
   $('err').textContent = msg;
 }
 
-const SCREENS = ['menu', 'armory', 'createScreen', 'browseScreen', 'lobbyScreen', 'operatorScreen'];
+const SCREENS = ['menu', 'armory', 'createScreen', 'browseScreen', 'lobbyScreen', 'operatorScreen', 'rewardsScreen'];
 function showScreen(id) {
   for (const s2 of SCREENS) $(s2).classList.toggle('hidden', s2 !== id);
   if (id) for (const s2 of ['hud', 'touch', 'pause', 'scoreboard', 'loadoutScreen']) $(s2).classList.add('hidden');
@@ -5020,6 +5183,7 @@ function notice(text, good, now) {
 }
 let ptsPop = { n: 0, why: '', t: 0 };
 function pointsEarned(e, now) {
+  addXP(e.n, now);
   if (now - ptsPop.t < 1500) { ptsPop.n += e.n; ptsPop.why = e.w; } else ptsPop = { n: e.n, why: e.w, t: now };
   ptsPop.t = now;
 }
@@ -5253,7 +5417,7 @@ function handleEvent(e, now) {
     case 'stk': if (e.i === myId) { centerMsg = { text: 'STUCK!\n' + nameOf(e.b), t: now }; tone(520, 0.3, 0.08, 'square'); } else if (e.b === myId) { notice('Stuck!', true, now); } break;
     case 'scav': if (e.i === myId) { notice('Scavenger: ammo and a lethal picked up', true, now); tone(880, 0.08, 0.06, 'triangle'); } break;
     case 'rg': noise(700, 0.35, volAt(pred.x, pred.y) * 0.5); if (e.i === myId) { vmImpulse(0.08); if (vm && vm.gun.parts.rifleNade) vm.gun.parts.rifleNade.visible = false; } break;
-    case 'end': match.winner = e.w; break;
+    case 'end': match.winner = e.w; if (you) { const won = e.w === you.team; addXP(won ? 600 : 300, now); notice(`Match bonus: +${won ? 600 : 300} XP` + (won ? ' (win)' : ''), true, now); } break;
     case 'obj': objNotice(e, now); break;
     case 'ksE': if (e.i === myId) streakEarned(e.k, now); break;
     case 'ksCycle': if (e.i === myId) { notice('All three scorestreaks earned! The cycle restarts: earn them again', true, now); tone(990, 0.12, 0.07, 'triangle'); } break;
@@ -6136,11 +6300,11 @@ function makeLeftHand() { // cradles the fore-end from below: thumb up the left 
   h.add(seg(P3(0.6, 0.6, -1.7), P3(1.6, 1.5, -1.5), 0.38));
   return h;
 }
-function buildViewmodel(id, atts, team) {
-  const key = id + ':' + atts.join(',') + ':' + team + ':' + (loadout.op ? loadout.op.uni : 0);
+function buildViewmodel(id, atts, team, camo) {
+  const key = id + ':' + atts.join(',') + ':' + team + ':' + (loadout.op ? loadout.op.uni : 0) + ':' + (camo || 'none');
   if (vm && vm.key === key) return;
   if (vm) vmScene.remove(vm.holder);
-  const gun = Guns.makeGun(id, atts);
+  const gun = Guns.applyCamo(Guns.makeGun(id, atts), camo);
   const holder = new THREE.Group();
   gun.group.rotation.y = Math.PI / 2;
   holder.add(gun.group);
@@ -6339,6 +6503,12 @@ function buildSoldierModel(team, op) {
   const canteen = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 6, 10), axis ? new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 }) : web); canteen.position.set(-3, 35, 8.4); upper.add(canteen);
   if (axis) { const shovel = box(2, 9, 4.5, leather, -5, 34, -7.8); shovel.rotation.z = 0.3; upper.add(shovel); }
   if (op.gear !== 2) { const pack = new THREE.Mesh(new THREE.CapsuleGeometry(4.5, 6, 3, 10), axis ? new THREE.MeshStandardMaterial({ color: 0x6a6046, roughness: 0.95 }) : web); pack.scale.set(0.7, 1, 1.25); pack.position.set(-8, 49, 0); upper.add(pack); }
+  if (op.acc === 1) { const radio = box(5, 12, 9, new THREE.MeshStandardMaterial({ color: 0x3f4430, roughness: 0.8 }), -11.5, 50, -2); upper.add(radio); const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 26, 4), M.metal); ant.position.set(-12, 68, -5); ant.rotation.x = -0.2; upper.add(ant); }
+  if (op.acc === 2) { for (const z of [-5.4, 5.4]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 1.6, 12), M.dark); cup.rotation.x = Math.PI / 2; cup.position.set(0.4, 67, z); upper.add(cup); } const mic = box(4, 0.5, 0.5, M.dark, 3.4, 64.6, -4.6); mic.rotation.y = 0.5; upper.add(mic); }
+  if (op.acc === 3) { upper.add(box(1.2, 1.6, 7.2, new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 0.1, metalness: 0.6 }), 5.6, 68, 0)); }
+  if (op.acc === 4) { const bd = box(1.4, 30, 2.6, leather, 4.8, 49, 0); bd.rotation.x = 0.75; upper.add(bd); for (let i = -4; i <= 4; i++) { const sh = box(0.6, 2.4, 0.9, new THREE.MeshStandardMaterial({ color: 0xc09a45, metalness: 1, roughness: 0.3 }), 5.8, 49 + i * 2.4, -i * 2.0); upper.add(sh); } }
+  if (op.acc === 5) { const can = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 9, 12), new THREE.MeshStandardMaterial({ color: 0x5a6048, roughness: 0.7, metalness: 0.3 })); can.position.set(2, 36, -9.2); upper.add(can); }
+  if (op.acc === 6) { upper.add(box(4.5, 5, 3, new THREE.MeshStandardMaterial({ color: 0xe8e4d8, roughness: 0.8 }), 4.5, 37, 8.6)); upper.add(box(0.2, 3, 0.9, new THREE.MeshBasicMaterial({ color: 0xc02020 }), 6.8, 37, 8.6)); upper.add(box(0.2, 0.9, 3, new THREE.MeshBasicMaterial({ color: 0xc02020 }), 6.8, 37, 8.6)); }
   upper.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.2, 2.4, 12), uni), 0, 60.2, 0)); // collar
   upper.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.5, 4, 10), skin), 0.4, 62.5, 0)); // neck
   const head = new THREE.Mesh(new THREE.SphereGeometry(5.3, 16, 12), skin); head.scale.set(1, 1.12, 0.9); head.position.set(0.6, 67, 0); upper.add(head);
@@ -6395,8 +6565,8 @@ function limbCyl(g, a, b, r0, r1, mat) {
 function setSoldierGun(s, key) {
   if (s.gunKey === key) return;
   if (s.gun) s.holder.remove(s.gun.group);
-  const [id, a] = key.split(':');
-  const gun = Guns.mergeGun(Guns.makeGun(id, a ? a.split(',') : []));
+  const [id, a, cm] = key.split(':');
+  const gun = Guns.mergeGun(Guns.applyCamo(Guns.makeGun(id, a ? a.split(',') : []), cm));
   s.holder.add(gun.group);
   // arms
   const sleeve = s.uniMat;
@@ -6756,7 +6926,8 @@ function leaveMatch() { leaving = true; if (ws) ws.close(); else showMenu(''); }
 function loadoutSummary() {
   const p = S.WEAPONS[loadout.primary], sc = S.WEAPONS[loadout.secondary];
   const a = loadout.atts.map((x) => S.ATTACHMENTS[x].name).join(' + ');
-  $('loadoutSummary').innerHTML = `Loadout: <b>${esc(p.name)}</b>${a ? ' (' + esc(a) + ')' : ''} &middot; <b>${esc(sc.name)}</b>`;
+  const li = S.levelInfo(progress.xp);
+  $('loadoutSummary').innerHTML = `<div class="lvl-badge">Level <b>${li.level}</b>${li.max ? ' · MAX' : ` · ${li.into} / ${li.need} XP`}<i style="width:${li.max ? 100 : Math.round(li.into / li.need * 100)}%"></i></div>Loadout: <b>${esc(p.name)}</b>${a ? ' (' + esc(a) + ')' : ''} &middot; <b>${esc(sc.name)}</b>`;
 }
 function showMenu(err) {
   joined = false;
@@ -6796,6 +6967,7 @@ function renderOperatorOptions() {
     const row = document.createElement('div'); row.className = 'lo-atts';
     S.OPERATOR[k].opts.forEach((name, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = name; if (loadout.op[k] === i) b.classList.add('on');
+      const need = S.opLevel(k, i); if (need > myLevel()) { b.disabled = true; b.textContent = name + ' · ' + lockTag(need); b.title = 'Unlocks at level ' + need; }
       b.addEventListener('click', () => { loadout.op = Object.assign({}, loadout.op, { [k]: i }); commitOperator(); });
       row.appendChild(b);
     });
@@ -6811,7 +6983,7 @@ function rebuildOpPreview() {
   if (!opPrev) return;
   if (opPrev.model) opPrev.scene.remove(opPrev.model.root);
   const m = buildSoldierModel(opTeam, loadout.op);
-  setSoldierGun(m, loadout.primary + ':' + loadout.atts.join(','));
+  setSoldierGun(m, loadout.primary + ':' + loadout.atts.join(',') + ':' + loadout.camo);
   m.holder.rotation.z = -0.15;
   opPrev.scene.add(m.root); opPrev.model = m;
   $('opTeam').textContent = 'Preview team: ' + (opTeam === 'allies' ? 'Allies' : 'Axis');
@@ -6842,9 +7014,24 @@ function openOperator() {
   if (!opPrev.running) { opPrev.running = true; opPrev.loop(); }
 }
 $('btnOperator').addEventListener('click', openOperator);
+function openRewards() {
+  showScreen('rewardsScreen');
+  const li = S.levelInfo(progress.xp);
+  $('rwLevel').innerHTML = `Level <b>${li.level}</b> of ${S.MAX_LEVEL}${li.max ? ' · everything unlocked' : ` · ${li.into} / ${li.need} XP to level ${li.level + 1}`}<div class="rw-bar"><i style="width:${li.max ? 100 : Math.round(li.into / li.need * 100)}%"></i></div><span class="tag">Earn XP from every point you score in matches (kills, assists, objectives) plus a bonus for finishing and winning.</span>`;
+  let html = '';
+  for (let l = 2; l <= S.MAX_LEVEL; l++) {
+    const un = S.unlocksAt(l);
+    if (!un.length) continue;
+    const got = l <= li.level;
+    html += `<div class="rw-row ${got ? 'got' : ''}"><span class="rw-lv">${got ? '✓' : '🔒'} Level ${l}</span><span>${un.map((u) => `<em>${esc(u.kind)}</em> ${esc(u.name)}`).join(' &middot; ')}</span></div>`;
+  }
+  $('rwList').innerHTML = html;
+}
+$('btnRewards').addEventListener('click', openRewards);
+$('rwBack').addEventListener('click', () => showMenu(''));
 $('opBack').addEventListener('click', () => showMenu(''));
 $('opTeam').addEventListener('click', () => { opTeam = opTeam === 'allies' ? 'axis' : 'allies'; rebuildOpPreview(); });
-$('opRandom').addEventListener('click', () => { loadout.op = Object.fromEntries(S.OP_KEYS.map((k) => [k, Math.floor(Math.random() * S.OPERATOR[k].opts.length)])); commitOperator(); });
+$('opRandom').addEventListener('click', () => { loadout.op = Object.fromEntries(S.OP_KEYS.map((k) => { const ok = S.OPERATOR[k].opts.map((_, i) => i).filter((i) => S.opLevel(k, i) <= myLevel()); return [k, ok[Math.floor(Math.random() * ok.length)]]; })); commitOperator(); });
 $('ksPanel').addEventListener('click', (e) => { const b = e.target.closest('button[data-ks]'); if (b) useStreak(b.dataset.ks); });
 $('pauseSettings').addEventListener('click', () => { $('pause').classList.add('hidden'); openSettings(); });
 $('loadoutSettings').addEventListener('click', () => { $('loadoutScreen').classList.add('hidden'); openSettings(); });
@@ -7097,8 +7284,8 @@ function deadzone(x, y, dz) {
   return [x * k, y * k, Math.min(1, (m - dz) / (1 - dz))];
 }
 // ---- menu navigation: D-pad / left stick moves focus, A selects, B goes back
-const NAV_SCREENS = ['operatorScreen', 'settingsScreen', 'loadoutScreen', 'pause', 'scoreboard', 'lobbyScreen', 'armory', 'createScreen', 'browseScreen', 'menu'];
-const NAV_BACK = { operatorScreen: 'opBack', settingsScreen: 'settingsBack', loadoutScreen: 'loadoutSave', pause: 'resume', armory: 'armoryBack', createScreen: 'createBack', browseScreen: 'browseBack' };
+const NAV_SCREENS = ['rewardsScreen', 'operatorScreen', 'settingsScreen', 'loadoutScreen', 'pause', 'scoreboard', 'lobbyScreen', 'armory', 'createScreen', 'browseScreen', 'menu'];
+const NAV_BACK = { rewardsScreen: 'rwBack', operatorScreen: 'opBack', settingsScreen: 'settingsBack', loadoutScreen: 'loadoutSave', pause: 'resume', armory: 'armoryBack', createScreen: 'createBack', browseScreen: 'browseBack' };
 function navRoot() { for (const id of NAV_SCREENS) { const el = $(id); if (el && !el.classList.contains('hidden')) return el; } return null; }
 function navList(root) { return [...root.querySelectorAll('button, select, input')].filter((e) => !e.disabled && e.offsetParent !== null && e.getClientRects().length); }
 function navFocus(el) { if (!el) return; el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
@@ -7507,7 +7694,7 @@ function frame(now) {
 
   // --- viewmodel
   const g = you && you.g ? you.g[you.slot] : null;
-  if (g && you) buildViewmodel(g[0], g[1], you.team);
+  if (g && you) buildViewmodel(g[0], g[1], you.team, g[2]);
   // reload progress (0..1), smoothed between server updates
   if (you && you.rl > 0) reloadP = Math.min(0.999, 1 - Math.max(0, you.rl - (now - lastStateAt) / st.reload));
   else reloadP = 0;
@@ -7605,6 +7792,23 @@ function renderAttract(now) {
   octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, ov.width, ov.height);
 }
 
+// unlockable reticle shapes for red dot and holographic sights
+function drawReticle(c, cx, cy, style, col) {
+  c.fillStyle = col; c.strokeStyle = col; c.lineWidth = 1.8; c.shadowColor = col; c.shadowBlur = 4;
+  const dot = (r) => { c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.fill(); };
+  const line = (x0, y0, x1, y1) => { c.beginPath(); c.moveTo(cx + x0, cy + y0); c.lineTo(cx + x1, cy + y1); c.stroke(); };
+  if (style === 'circle') { dot(1.8); c.beginPath(); c.arc(cx, cy, 11, 0, TAU); c.stroke(); }
+  else if (style === 'chevron') { c.beginPath(); c.moveTo(cx - 8, cy + 7); c.lineTo(cx, cy); c.lineTo(cx + 8, cy + 7); c.stroke(); }
+  else if (style === 'cross') { line(-12, 0, -4, 0); line(4, 0, 12, 0); line(0, -12, 0, -4); line(0, 4, 0, 12); dot(1.4); }
+  else if (style === 'tri') { c.beginPath(); c.moveTo(cx, cy - 6); c.lineTo(cx + 6, cy + 5); c.lineTo(cx - 6, cy + 5); c.closePath(); c.stroke(); dot(1.2); }
+  else if (style === 'ring') { c.lineWidth = 2.4; c.beginPath(); c.arc(cx, cy, 7, 0, TAU); c.stroke(); }
+  else if (style === 'tdot') { dot(1.8); line(-10, 0, -4, 0); line(4, 0, 10, 0); line(0, 4, 0, 11); }
+  else if (style === 'skull') { c.beginPath(); c.arc(cx, cy - 2, 6, Math.PI * 0.85, Math.PI * 2.15); c.lineTo(cx + 4, cy + 6); c.lineTo(cx - 4, cy + 6); c.closePath(); c.stroke(); c.beginPath(); c.arc(cx - 2.4, cy - 2, 1.4, 0, TAU); c.arc(cx + 2.4, cy - 2, 1.4, 0, TAU); c.fill(); }
+  else if (style === 'star') { c.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 3 : 8, a = -Math.PI / 2 + i * Math.PI / 5; c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } c.closePath(); c.stroke(); }
+  else dot(2.2);
+  c.shadowBlur = 0;
+}
+
 // ============================================================== overlay
 function drawOverlay(now, players, st, scoped, ads, moving, sprint) {
   const c = octx;
@@ -7668,8 +7872,8 @@ function drawOverlay(now, players, st, scoped, ads, moving, sprint) {
   // reflex / holographic reticle while aiming
   if (you.alive && !scoped && adsT > 0.75 && (st.optic === 'reddot' || st.optic === 'holo')) {
     c.globalAlpha = Math.min(1, (adsT - 0.75) * 4);
-    c.fillStyle = '#ff3020'; c.strokeStyle = '#ff3020'; c.lineWidth = 1.6;
-    c.beginPath(); c.arc(cx, cy, 2.2, 0, TAU); c.fill();
+    drawReticle(c, cx, cy, loadout.reticle, (S.RETICLE_COLORS.find((r) => r.id === loadout.rcol) || S.RETICLE_COLORS[0]).hex);
+    c.strokeStyle = (S.RETICLE_COLORS.find((r) => r.id === loadout.rcol) || S.RETICLE_COLORS[0]).hex;
     if (st.optic === 'holo') { const R = Math.min(W, H) * 0.035; c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke(); for (const k of [0, 1, 3]) { const an = k * Math.PI / 2; c.beginPath(); c.moveTo(cx + Math.cos(an) * R, cy + Math.sin(an) * R); c.lineTo(cx + Math.cos(an) * R * 0.72, cy + Math.sin(an) * R * 0.72); c.stroke(); } }
     c.globalAlpha = 1;
   }

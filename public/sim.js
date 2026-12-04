@@ -186,6 +186,7 @@ class Room {
   equip(p) {
     p.loadout = p.pendingLoadout;
     p.guns = [makeGun(p.loadout.primary, p.loadout.atts, p.loadout.perks), makeGun(p.loadout.secondary, p.loadout.secAtts, p.loadout.perks)];
+    for (const gg of p.guns) gg.camo = p.loadout.camo || 'none';
     p.slot = 0; p.alive = false; p.respawnAt = Infinity;
   }
 
@@ -421,6 +422,7 @@ class Room {
     p.spawnProtectUntil = now + 2000;
     p.loadout = p.pendingLoadout;
     p.guns = [makeGun(p.loadout.primary, p.loadout.atts, p.loadout.perks), makeGun(p.loadout.secondary, p.loadout.secAtts, p.loadout.perks)];
+    for (const gg of p.guns) gg.camo = p.loadout.camo || 'none';
     p.rgren = p.guns[0].stats.rifleNades;
     p.nextRg = 0;
     Object.assign(p, S.newMoveState(p.x, p.y));
@@ -985,7 +987,7 @@ class Room {
         | (p.spawnProtectUntil > now ? 16 : 0) | (p.reloadEnd ? 32 : 0) | (p.stance === 1 ? 64 : 0) | (p.sprintActive ? 128 : 0)
         | (p.stance === 2 ? 256 : 0) | (p.slide > 0 ? 512 : 0) | (p.air ? 1024 : 0) | (p.para && p.z > 0 ? 2048 : 0)
         | (hasPerk(p, 'ghost') ? 4096 : 0) | (hasPerk(p, 'deadsilence') ? 8192 : 0) | (hasPerk(p, 'coldblooded') ? 16384 : 0);
-      ps.push({ i: p.id, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z: Math.round(p.z), a: +p.ang.toFixed(3), q: +(p.pitch || 0).toFixed(2), h: Math.ceil(p.hp), f: flags, w: this.gun(p).id + ':' + this.gun(p).stats.atts.join(',') });
+      ps.push({ i: p.id, x: Math.round(p.x * 10) / 10, y: Math.round(p.y * 10) / 10, z: Math.round(p.z), a: +p.ang.toFixed(3), q: +(p.pitch || 0).toFixed(2), h: Math.ceil(p.hp), f: flags, w: this.gun(p).id + ':' + this.gun(p).stats.atts.join(',') + (this.gun(p).camo && this.gun(p).camo !== 'none' ? ':' + this.gun(p).camo : '') });
     }
     const base = {
       t: 's', p: ps, n: this.nades.map((n) => [n.x | 0, n.y | 0, n.h | 0, NADE_CODE[n.kind] || 0]), fz: (this.fires || []).map((f) => [f.x | 0, f.y | 0, f.id]), sk: (this.clouds || []).map((c) => [c.x | 0, c.y | 0, c.id, Math.max(0, c.until - now) | 0]), sv: (this.packs || []).map((k) => [k.x | 0, k.y | 0, k.id]), sc: [Math.floor(this.score.allies), Math.floor(this.score.axis)],
@@ -999,7 +1001,7 @@ class Room {
         seq: p.lastSeq, x: p.x, y: p.y, alive: p.alive, hp: Math.ceil(p.hp), slot: p.slot, ammo: g.ammo, res: g.reserve,
         rl: p.reloadEnd ? Math.max(0, p.reloadEnd - now) / (p.reloadDur || g.stats.reload) : 0, nd: p.nades, td: p.tacs || 0, lt: (p.loadout || p.pendingLoadout).lethal, tt: (p.loadout || p.pendingLoadout).tactical, pk: (p.loadout || p.pendingLoadout).perks, fl: Math.max(0, (p.flashUntil || 0) - now), sn: Math.max(0, (p.stunUntil || 0) - now), rg: p.rgren || 0, team: p.team,
         ri: p.alive ? 0 : Math.max(0, p.respawnAt - now), kb: p.killedBy, kw: p.killedWith, kx: p.killerPos,
-        g: p.guns.map((x) => [x.id, x.stats.atts]),
+        g: p.guns.map((x) => [x.id, x.stats.atts, x.camo || 'none']),
         sp: p.sp || 0, ks: p.ks || [], ksl: (p.loadout || p.pendingLoadout).streaks,
         mv: [+p.z.toFixed(3), +p.vz.toFixed(3), +p.slide.toFixed(4), +p.sdx.toFixed(4), +p.sdy.toFixed(4), +p.slideCd.toFixed(4), p.pc ? 1 : 0, p.ps ? 1 : 0, p.pj ? 1 : 0, +(p.stam == null ? S.SPRINT_MAX : p.stam).toFixed(4), p.winded ? 1 : 0],
       };
@@ -1037,7 +1039,7 @@ function createBot(team, taken) {
     gun = { primary: id, atts: al.slice(0, Math.floor(Math.random() * 3)) };
   }
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
-  const extras = { lethal: pick(Object.keys(S.LETHALS)), tactical: pick(Object.keys(S.TACTICALS)), perks: S.PERK_SLOTS.map(pick), op: Object.fromEntries(S.OP_KEYS.map((k) => [k, Math.floor(Math.random() * S.OPERATOR[k].opts.length)])) };
+  const extras = { lethal: pick(Object.keys(S.LETHALS)), tactical: pick(Object.keys(S.TACTICALS)), perks: S.PERK_SLOTS.map(pick), camo: Math.random() < 0.6 ? pick(S.CAMOS).id : 'none', op: Object.fromEntries(S.OP_KEYS.map((k) => [k, Math.floor(Math.random() * S.OPERATOR[k].opts.length)])) };
   if (Math.random() < 0.3) Object.assign(gun, pick(S.STARTER_CLASSES).lo);
   p.pendingLoadout = S.sanitizeLoadout({ secondary: SECONDARIES[Math.floor(Math.random() * SECONDARIES.length)], ...extras, ...gun, streaks: streakPool.slice(0, 3) });
   p.bot = { nextScan: 0, target: null, acquiredAt: 0, aimErr: 0, strafe: 1, strafeUntil: 0, nextPath: 0, lastPos: null, stuckCheck: 0 };

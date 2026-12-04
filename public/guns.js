@@ -1810,3 +1810,67 @@ export function fxTextures() {
   if (!textures.flashStar) { textures.flashStar = flashStarTex(); textures.smoke = smokeTex(); }
   return textures;
 }
+
+// ================================================================ weapon camos (unlocked by levelling up)
+const CAMO_LOOKS = {
+  olive: { base: '#4a5236', solid: true },
+  woodland: { base: '#55603a', blobs: ['#2f3820', '#7a7448', '#1e1f16', '#5d4a30'] },
+  desert: { base: '#b39b6a', blobs: ['#8a7448', '#d2bf92', '#6e5a3a'] },
+  tiger: { base: '#5d6b3c', stripes: ['#1c2014', '#2c3420'] },
+  splinter: { base: '#7a7f68', shards: ['#4d5a3a', '#9a8e6a', '#5d4a34'] },
+  arctic: { base: '#e2e6e8', blobs: ['#b8bec4', '#8a929a', '#f6f8f9'] },
+  digital: { base: '#6a7058', pixels: ['#3f4636', '#8d9174', '#2b2f24', '#5a5e48'] },
+  urban: { base: '#7c7f82', blobs: ['#4c4f52', '#a6a9ab', '#2e3032'] },
+  redtiger: { base: '#9a2a20', stripes: ['#1a0e0c', '#4a120e'] },
+  bluetiger: { base: '#2a4f8a', stripes: ['#0c1424', '#14284a'] },
+  carbon: { base: '#1c1d1f', weave: true, metal: 0.35, rough: 0.35 },
+  gold: { base: '#d4a640', solid: true, metal: 1, rough: 0.22, flecks: '#f7e3a0' },
+  diamond: { base: '#bfe6f2', facets: ['#ffffff', '#8fd0e6', '#e6f6fb', '#5ab0d0'], metal: 0.85, rough: 0.08 },
+  dark: { base: '#14081f', swirl: ['#5a1a8a', '#9a40d8', '#2a0c48'], metal: 0.4, rough: 0.3, glow: true },
+};
+const camoCache = {};
+function camoMaterials(id) {
+  if (camoCache[id]) return camoCache[id];
+  const L = CAMO_LOOKS[id];
+  if (!L) return null;
+  const r = rng(id.length * 131 + 7);
+  const draw = (g, w, h) => {
+    g.fillStyle = L.base; g.fillRect(0, 0, w, h);
+    const wrapBlob = (x, y, rx, ry, a) => { for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) { g.beginPath(); g.ellipse(x + dx, y + dy, rx, ry, a, 0, TAU); g.fill(); } };
+    if (L.blobs) for (let i = 0; i < 70; i++) { g.fillStyle = L.blobs[i % L.blobs.length]; wrapBlob(r() * w, r() * h, 10 + r() * 26, 6 + r() * 14, r() * 3); }
+    if (L.stripes) for (let i = 0; i < 26; i++) {
+      g.fillStyle = L.stripes[i % L.stripes.length]; const y0 = r() * h, len = 60 + r() * 120, x0 = r() * w, th = 4 + r() * 8;
+      g.beginPath(); g.moveTo(x0, y0);
+      for (let t = 0; t <= 1; t += 0.1) g.lineTo(x0 + t * len, y0 + Math.sin(t * 6 + i) * 6 - th * Math.sin(t * Math.PI));
+      for (let t = 1; t >= 0; t -= 0.1) g.lineTo(x0 + t * len, y0 + Math.sin(t * 6 + i) * 6 + th * Math.sin(t * Math.PI));
+      g.fill();
+    }
+    if (L.shards) for (let i = 0; i < 60; i++) { g.fillStyle = L.shards[i % L.shards.length]; const x = r() * w, y = r() * h; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 20 + r() * 40, y + (r() - 0.5) * 16); g.lineTo(x + 10 + r() * 20, y + 8 + r() * 14); g.fill(); }
+    if (L.pixels) for (let i = 0; i < 900; i++) { g.fillStyle = L.pixels[i % L.pixels.length]; const s = 6 * (1 + Math.floor(r() * 2)); g.fillRect(Math.floor(r() * w / 6) * 6, Math.floor(r() * h / 6) * 6, s, 6); }
+    if (L.weave) for (let y = 0; y < h; y += 8) for (let x = 0; x < w; x += 8) { const on = ((x + y) / 8) % 2; g.fillStyle = on ? '#2c2e31' : '#121314'; g.fillRect(x, y, 8, 8); g.fillStyle = on ? 'rgba(255,255,255,.07)' : 'rgba(255,255,255,.02)'; g.fillRect(x, y, on ? 8 : 3, on ? 3 : 8); }
+    if (L.flecks) for (let i = 0; i < 500; i++) { g.fillStyle = L.flecks; g.globalAlpha = 0.25 + r() * 0.4; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); g.globalAlpha = 1; }
+    if (L.facets) for (let i = 0; i < 140; i++) { g.fillStyle = L.facets[i % L.facets.length]; const x = r() * w, y = r() * h, s = 8 + r() * 18; g.beginPath(); g.moveTo(x, y - s); g.lineTo(x + s, y); g.lineTo(x, y + s * 0.6); g.lineTo(x - s * 0.8, y); g.fill(); }
+    if (L.swirl) for (let i = 0; i < 40; i++) { g.strokeStyle = L.swirl[i % L.swirl.length]; g.lineWidth = 2 + r() * 5; g.beginPath(); const x = r() * w, y = r() * h, rr = 10 + r() * 40; g.arc(x, y, rr, r() * TAU, r() * TAU + 3); g.stroke(); }
+  };
+  const mk = (rep) => {
+    const t = canvasTex(256, 256, draw, { repeat: [rep, rep] });
+    const m = new THREE.MeshStandardMaterial({ map: t, metalness: L.metal != null ? L.metal : 0.25, roughness: L.rough != null ? L.rough : 0.6, envMapIntensity: L.metal ? 1.2 : 0.4 });
+    if (L.glow) { m.emissive = new THREE.Color(0x3a1060); m.emissiveMap = t; m.emissiveIntensity = 0.5; }
+    return m;
+  };
+  return (camoCache[id] = { ext: mk(0.05), unit: mk(1) });
+}
+// Repaint a gun's metal, polymer and wood parts with a camo (glass, brass and sights keep their look).
+export function applyCamo(gun, camo) {
+  if (!camo || camo === 'none') return gun;
+  const cm = camoMaterials(camo);
+  if (!cm) return gun;
+  const M = materials();
+  const paintable = new Set([M.blued, M.blued2, M.park, M.paint, M.poly, M.alu, M.stipple, M.stippleTan, M.polyTan, M.polyOd, M.walnut, M.birch, M.beech, M.bakelite, M.caseHard, M.gripWood, M.gripBlack]);
+  gun.group.traverse((o) => {
+    if (!o.isMesh || !paintable.has(o.material)) return;
+    o.material = o.geometry && o.geometry.type === 'ExtrudeGeometry' ? cm.ext : cm.unit;
+  });
+  gun.camo = camo;
+  return gun;
+}

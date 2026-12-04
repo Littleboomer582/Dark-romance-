@@ -189,3 +189,13 @@ body.hardcore #bottomLeft, body.hardcore #ammo { display: none; }
 #opOptions { flex: 1 1 300px; min-width: 0; }
 @media (max-width: 700px) { #opPreview { width: 100%; height: 300px; } }
 #opPreview { position: static; inset: auto; }
+.lvl-badge { position: relative; display: inline-block; margin-bottom: 6px; padding: 3px 10px 6px; border: 1px solid var(--accent); border-radius: 6px; color: #ffe2a4; font-size: 13px; overflow: hidden; }
+.lvl-badge i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); }
+.rw-level { font-size: 18px; margin-bottom: 10px; }
+.rw-bar { height: 8px; background: #12110c; border: 1px solid var(--line); border-radius: 4px; margin: 6px 0; overflow: hidden; }
+.rw-bar i { display: block; height: 100%; background: linear-gradient(90deg, #b8862e, #ffd27a); }
+.rw-list { max-height: 52vh; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; }
+.rw-row { display: flex; gap: 12px; padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 14px; opacity: .6; }
+.rw-row.got { opacity: 1; }
+.rw-row .rw-lv { flex: 0 0 96px; color: #ffe2a4; font-weight: 600; }
+.rw-row em { color: #c8b98a; font-style: normal; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }

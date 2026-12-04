@@ -51,6 +51,35 @@ let eraFilter = loadSaved('fl_era', 'all');
 const SECONDARY_IDS = Object.keys(S.WEAPONS).filter((k) => S.WEAPONS[k].secondary);
 const PRIMARY_IDS = Object.keys(S.WEAPONS).filter((k) => !S.WEAPONS[k].secondary);
 let loadout = S.sanitizeLoadout(loadSaved('fl_loadout', { primary: 'thompson', atts: ['grip', 'aperture'], secondary: 'colt', secAtts: [] }));
+queueMicrotask(() => { enforceUnlocks(loadout); });
+
+// ============================================================= progression: XP, levels and unlocks
+let progress = Object.assign({ xp: 0 }, loadSaved('fl_progress', {}));
+const myLevel = () => S.levelInfo(progress.xp).level;
+// keep only what your level has unlocked
+function enforceUnlocks(lo) {
+  const lv = S.levelInfo(progress.xp).level;
+  const locked = (list, id) => { const c = list.find((x) => x.id === id); return !c || c.lvl > lv; };
+  if (locked(S.CAMOS, lo.camo)) lo.camo = 'none';
+  if (locked(S.RETICLES, lo.reticle)) lo.reticle = 'dot';
+  if (locked(S.RETICLE_COLORS, lo.rcol)) lo.rcol = 'red';
+  if (lo.op) for (const k of S.OP_KEYS) if (S.opLevel(k, lo.op[k]) > lv) lo.op[k] = 0;
+  return lo;
+}
+function addXP(n, now) {
+  if (!(n > 0)) return;
+  const before = S.levelInfo(progress.xp);
+  progress.xp += Math.round(n);
+  save('fl_progress', progress);
+  const after = S.levelInfo(progress.xp);
+  for (let l = before.level + 1; l <= after.level; l++) {
+    const un = S.unlocksAt(l);
+    centerMsg = { text: `LEVEL UP!\nLevel ${l}` + (un.length ? '\nUnlocked: ' + un.map((u) => u.name).join(', ') : ''), t: now || performance.now() };
+    notice(`Level ${l} reached` + (un.length ? ' · unlocked ' + un.map((u) => `${u.kind.toLowerCase()} ${u.name}`).join(', ') : ''), true, now || performance.now());
+    tone(660, 0.12, 0.08, 'triangle'); setTimeout(() => tone(880, 0.12, 0.08, 'triangle'), 120); setTimeout(() => tone(1320, 0.25, 0.08, 'triangle'), 240);
+  }
+}
+const lockTag = (lvl) => '🔒 Lv ' + lvl;
 
 function buildLoadout(el) {
   let cls = S.WEAPONS[loadout.primary].cls;
@@ -144,6 +173,21 @@ function buildLoadout(el) {
     el.appendChild(sr);
     el.appendChild(div('lo-label', `Sidearm attachment (${loadout.secAtts.length}/${S.MAX_SEC_ATTACHMENTS})`));
     el.appendChild(attRow(loadout.secondary, loadout.secAtts, S.MAX_SEC_ATTACHMENTS, 'secAtts'));
+    const lv = myLevel();
+    const cosmeticRow = (label, list, key, swatch) => {
+      el.appendChild(div('lo-label', label));
+      const r = div('lo-atts');
+      for (const c of list) {
+        const lockedC = c.lvl > lv;
+        const b = btn(lockedC ? `${c.name} · ${lockTag(c.lvl)}` : c.name, loadout[key] === c.id, () => { loadout[key] = c.id; eqDesc = `${c.name} equipped.`; commit(); }, lockedC, lockedC ? `Unlocks at level ${c.lvl}` : c.name);
+        if (swatch && c.hex) b.style.borderLeft = '6px solid ' + c.hex;
+        r.appendChild(b);
+      }
+      el.appendChild(r);
+    };
+    cosmeticRow(`Weapon camo · level ${lv}`, S.CAMOS, 'camo');
+    cosmeticRow('Reticle (red dot / holographic sights)', S.RETICLES, 'reticle');
+    cosmeticRow('Reticle color', S.RETICLE_COLORS, 'rcol', true);
     const pickRow = (label, table, key) => {
       el.appendChild(div('lo-label', label));
       const r = div('lo-atts');
@@ -371,7 +415,7 @@ function showErr(msg) {
   $('err').textContent = msg;
 }
 
-const SCREENS = ['menu', 'armory', 'createScreen', 'browseScreen', 'lobbyScreen', 'operatorScreen'];
+const SCREENS = ['menu', 'armory', 'createScreen', 'browseScreen', 'lobbyScreen', 'operatorScreen', 'rewardsScreen'];
 function showScreen(id) {
   for (const s2 of SCREENS) $(s2).classList.toggle('hidden', s2 !== id);
   if (id) for (const s2 of ['hud', 'touch', 'pause', 'scoreboard', 'loadoutScreen']) $(s2).classList.add('hidden');
@@ -519,6 +563,7 @@ function notice(text, good, now) {
 }
 let ptsPop = { n: 0, why: '', t: 0 };
 function pointsEarned(e, now) {
+  addXP(e.n, now);
   if (now - ptsPop.t < 1500) { ptsPop.n += e.n; ptsPop.why = e.w; } else ptsPop = { n: e.n, why: e.w, t: now };
   ptsPop.t = now;
 }
@@ -752,7 +797,7 @@ function handleEvent(e, now) {
     case 'stk': if (e.i === myId) { centerMsg = { text: 'STUCK!\n' + nameOf(e.b), t: now }; tone(520, 0.3, 0.08, 'square'); } else if (e.b === myId) { notice('Stuck!', true, now); } break;
     case 'scav': if (e.i === myId) { notice('Scavenger: ammo and a lethal picked up', true, now); tone(880, 0.08, 0.06, 'triangle'); } break;
     case 'rg': noise(700, 0.35, volAt(pred.x, pred.y) * 0.5); if (e.i === myId) { vmImpulse(0.08); if (vm && vm.gun.parts.rifleNade) vm.gun.parts.rifleNade.visible = false; } break;
-    case 'end': match.winner = e.w; break;
+    case 'end': match.winner = e.w; if (you) { const won = e.w === you.team; addXP(won ? 600 : 300, now); notice(`Match bonus: +${won ? 600 : 300} XP` + (won ? ' (win)' : ''), true, now); } break;
     case 'obj': objNotice(e, now); break;
     case 'ksE': if (e.i === myId) streakEarned(e.k, now); break;
     case 'ksCycle': if (e.i === myId) { notice('All three scorestreaks earned! The cycle restarts: earn them again', true, now); tone(990, 0.12, 0.07, 'triangle'); } break;
@@ -1635,11 +1680,11 @@ function makeLeftHand() { // cradles the fore-end from below: thumb up the left 
   h.add(seg(P3(0.6, 0.6, -1.7), P3(1.6, 1.5, -1.5), 0.38));
   return h;
 }
-function buildViewmodel(id, atts, team) {
-  const key = id + ':' + atts.join(',') + ':' + team + ':' + (loadout.op ? loadout.op.uni : 0);
+function buildViewmodel(id, atts, team, camo) {
+  const key = id + ':' + atts.join(',') + ':' + team + ':' + (loadout.op ? loadout.op.uni : 0) + ':' + (camo || 'none');
   if (vm && vm.key === key) return;
   if (vm) vmScene.remove(vm.holder);
-  const gun = Guns.makeGun(id, atts);
+  const gun = Guns.applyCamo(Guns.makeGun(id, atts), camo);
   const holder = new THREE.Group();
   gun.group.rotation.y = Math.PI / 2;
   holder.add(gun.group);
@@ -1838,6 +1883,12 @@ function buildSoldierModel(team, op) {
   const canteen = new THREE.Mesh(new THREE.CylinderGeometry(2.4, 2.4, 6, 10), axis ? new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 0.9 }) : web); canteen.position.set(-3, 35, 8.4); upper.add(canteen);
   if (axis) { const shovel = box(2, 9, 4.5, leather, -5, 34, -7.8); shovel.rotation.z = 0.3; upper.add(shovel); }
   if (op.gear !== 2) { const pack = new THREE.Mesh(new THREE.CapsuleGeometry(4.5, 6, 3, 10), axis ? new THREE.MeshStandardMaterial({ color: 0x6a6046, roughness: 0.95 }) : web); pack.scale.set(0.7, 1, 1.25); pack.position.set(-8, 49, 0); upper.add(pack); }
+  if (op.acc === 1) { const radio = box(5, 12, 9, new THREE.MeshStandardMaterial({ color: 0x3f4430, roughness: 0.8 }), -11.5, 50, -2); upper.add(radio); const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 26, 4), M.metal); ant.position.set(-12, 68, -5); ant.rotation.x = -0.2; upper.add(ant); }
+  if (op.acc === 2) { for (const z of [-5.4, 5.4]) { const cup = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.2, 1.6, 12), M.dark); cup.rotation.x = Math.PI / 2; cup.position.set(0.4, 67, z); upper.add(cup); } const mic = box(4, 0.5, 0.5, M.dark, 3.4, 64.6, -4.6); mic.rotation.y = 0.5; upper.add(mic); }
+  if (op.acc === 3) { upper.add(box(1.2, 1.6, 7.2, new THREE.MeshStandardMaterial({ color: 0x101010, roughness: 0.1, metalness: 0.6 }), 5.6, 68, 0)); }
+  if (op.acc === 4) { const bd = box(1.4, 30, 2.6, leather, 4.8, 49, 0); bd.rotation.x = 0.75; upper.add(bd); for (let i = -4; i <= 4; i++) { const sh = box(0.6, 2.4, 0.9, new THREE.MeshStandardMaterial({ color: 0xc09a45, metalness: 1, roughness: 0.3 }), 5.8, 49 + i * 2.4, -i * 2.0); upper.add(sh); } }
+  if (op.acc === 5) { const can = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 9, 12), new THREE.MeshStandardMaterial({ color: 0x5a6048, roughness: 0.7, metalness: 0.3 })); can.position.set(2, 36, -9.2); upper.add(can); }
+  if (op.acc === 6) { upper.add(box(4.5, 5, 3, new THREE.MeshStandardMaterial({ color: 0xe8e4d8, roughness: 0.8 }), 4.5, 37, 8.6)); upper.add(box(0.2, 3, 0.9, new THREE.MeshBasicMaterial({ color: 0xc02020 }), 6.8, 37, 8.6)); upper.add(box(0.2, 0.9, 3, new THREE.MeshBasicMaterial({ color: 0xc02020 }), 6.8, 37, 8.6)); }
   upper.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(3.4, 4.2, 2.4, 12), uni), 0, 60.2, 0)); // collar
   upper.add(at3(new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.5, 4, 10), skin), 0.4, 62.5, 0)); // neck
   const head = new THREE.Mesh(new THREE.SphereGeometry(5.3, 16, 12), skin); head.scale.set(1, 1.12, 0.9); head.position.set(0.6, 67, 0); upper.add(head);
@@ -1894,8 +1945,8 @@ function limbCyl(g, a, b, r0, r1, mat) {
 function setSoldierGun(s, key) {
   if (s.gunKey === key) return;
   if (s.gun) s.holder.remove(s.gun.group);
-  const [id, a] = key.split(':');
-  const gun = Guns.mergeGun(Guns.makeGun(id, a ? a.split(',') : []));
+  const [id, a, cm] = key.split(':');
+  const gun = Guns.mergeGun(Guns.applyCamo(Guns.makeGun(id, a ? a.split(',') : []), cm));
   s.holder.add(gun.group);
   // arms
   const sleeve = s.uniMat;
@@ -2255,7 +2306,8 @@ function leaveMatch() { leaving = true; if (ws) ws.close(); else showMenu(''); }
 function loadoutSummary() {
   const p = S.WEAPONS[loadout.primary], sc = S.WEAPONS[loadout.secondary];
   const a = loadout.atts.map((x) => S.ATTACHMENTS[x].name).join(' + ');
-  $('loadoutSummary').innerHTML = `Loadout: <b>${esc(p.name)}</b>${a ? ' (' + esc(a) + ')' : ''} &middot; <b>${esc(sc.name)}</b>`;
+  const li = S.levelInfo(progress.xp);
+  $('loadoutSummary').innerHTML = `<div class="lvl-badge">Level <b>${li.level}</b>${li.max ? ' · MAX' : ` · ${li.into} / ${li.need} XP`}<i style="width:${li.max ? 100 : Math.round(li.into / li.need * 100)}%"></i></div>Loadout: <b>${esc(p.name)}</b>${a ? ' (' + esc(a) + ')' : ''} &middot; <b>${esc(sc.name)}</b>`;
 }
 function showMenu(err) {
   joined = false;
@@ -2295,6 +2347,7 @@ function renderOperatorOptions() {
     const row = document.createElement('div'); row.className = 'lo-atts';
     S.OPERATOR[k].opts.forEach((name, i) => {
       const b = document.createElement('button'); b.type = 'button'; b.textContent = name; if (loadout.op[k] === i) b.classList.add('on');
+      const need = S.opLevel(k, i); if (need > myLevel()) { b.disabled = true; b.textContent = name + ' · ' + lockTag(need); b.title = 'Unlocks at level ' + need; }
       b.addEventListener('click', () => { loadout.op = Object.assign({}, loadout.op, { [k]: i }); commitOperator(); });
       row.appendChild(b);
     });
@@ -2310,7 +2363,7 @@ function rebuildOpPreview() {
   if (!opPrev) return;
   if (opPrev.model) opPrev.scene.remove(opPrev.model.root);
   const m = buildSoldierModel(opTeam, loadout.op);
-  setSoldierGun(m, loadout.primary + ':' + loadout.atts.join(','));
+  setSoldierGun(m, loadout.primary + ':' + loadout.atts.join(',') + ':' + loadout.camo);
   m.holder.rotation.z = -0.15;
   opPrev.scene.add(m.root); opPrev.model = m;
   $('opTeam').textContent = 'Preview team: ' + (opTeam === 'allies' ? 'Allies' : 'Axis');
@@ -2341,9 +2394,24 @@ function openOperator() {
   if (!opPrev.running) { opPrev.running = true; opPrev.loop(); }
 }
 $('btnOperator').addEventListener('click', openOperator);
+function openRewards() {
+  showScreen('rewardsScreen');
+  const li = S.levelInfo(progress.xp);
+  $('rwLevel').innerHTML = `Level <b>${li.level}</b> of ${S.MAX_LEVEL}${li.max ? ' · everything unlocked' : ` · ${li.into} / ${li.need} XP to level ${li.level + 1}`}<div class="rw-bar"><i style="width:${li.max ? 100 : Math.round(li.into / li.need * 100)}%"></i></div><span class="tag">Earn XP from every point you score in matches (kills, assists, objectives) plus a bonus for finishing and winning.</span>`;
+  let html = '';
+  for (let l = 2; l <= S.MAX_LEVEL; l++) {
+    const un = S.unlocksAt(l);
+    if (!un.length) continue;
+    const got = l <= li.level;
+    html += `<div class="rw-row ${got ? 'got' : ''}"><span class="rw-lv">${got ? '✓' : '🔒'} Level ${l}</span><span>${un.map((u) => `<em>${esc(u.kind)}</em> ${esc(u.name)}`).join(' &middot; ')}</span></div>`;
+  }
+  $('rwList').innerHTML = html;
+}
+$('btnRewards').addEventListener('click', openRewards);
+$('rwBack').addEventListener('click', () => showMenu(''));
 $('opBack').addEventListener('click', () => showMenu(''));
 $('opTeam').addEventListener('click', () => { opTeam = opTeam === 'allies' ? 'axis' : 'allies'; rebuildOpPreview(); });
-$('opRandom').addEventListener('click', () => { loadout.op = Object.fromEntries(S.OP_KEYS.map((k) => [k, Math.floor(Math.random() * S.OPERATOR[k].opts.length)])); commitOperator(); });
+$('opRandom').addEventListener('click', () => { loadout.op = Object.fromEntries(S.OP_KEYS.map((k) => { const ok = S.OPERATOR[k].opts.map((_, i) => i).filter((i) => S.opLevel(k, i) <= myLevel()); return [k, ok[Math.floor(Math.random() * ok.length)]]; })); commitOperator(); });
 $('ksPanel').addEventListener('click', (e) => { const b = e.target.closest('button[data-ks]'); if (b) useStreak(b.dataset.ks); });
 $('pauseSettings').addEventListener('click', () => { $('pause').classList.add('hidden'); openSettings(); });
 $('loadoutSettings').addEventListener('click', () => { $('loadoutScreen').classList.add('hidden'); openSettings(); });
@@ -2596,8 +2664,8 @@ function deadzone(x, y, dz) {
   return [x * k, y * k, Math.min(1, (m - dz) / (1 - dz))];
 }
 // ---- menu navigation: D-pad / left stick moves focus, A selects, B goes back
-const NAV_SCREENS = ['operatorScreen', 'settingsScreen', 'loadoutScreen', 'pause', 'scoreboard', 'lobbyScreen', 'armory', 'createScreen', 'browseScreen', 'menu'];
-const NAV_BACK = { operatorScreen: 'opBack', settingsScreen: 'settingsBack', loadoutScreen: 'loadoutSave', pause: 'resume', armory: 'armoryBack', createScreen: 'createBack', browseScreen: 'browseBack' };
+const NAV_SCREENS = ['rewardsScreen', 'operatorScreen', 'settingsScreen', 'loadoutScreen', 'pause', 'scoreboard', 'lobbyScreen', 'armory', 'createScreen', 'browseScreen', 'menu'];
+const NAV_BACK = { rewardsScreen: 'rwBack', operatorScreen: 'opBack', settingsScreen: 'settingsBack', loadoutScreen: 'loadoutSave', pause: 'resume', armory: 'armoryBack', createScreen: 'createBack', browseScreen: 'browseBack' };
 function navRoot() { for (const id of NAV_SCREENS) { const el = $(id); if (el && !el.classList.contains('hidden')) return el; } return null; }
 function navList(root) { return [...root.querySelectorAll('button, select, input')].filter((e) => !e.disabled && e.offsetParent !== null && e.getClientRects().length); }
 function navFocus(el) { if (!el) return; el.focus({ preventScroll: true }); el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
@@ -3006,7 +3074,7 @@ function frame(now) {
 
   // --- viewmodel
   const g = you && you.g ? you.g[you.slot] : null;
-  if (g && you) buildViewmodel(g[0], g[1], you.team);
+  if (g && you) buildViewmodel(g[0], g[1], you.team, g[2]);
   // reload progress (0..1), smoothed between server updates
   if (you && you.rl > 0) reloadP = Math.min(0.999, 1 - Math.max(0, you.rl - (now - lastStateAt) / st.reload));
   else reloadP = 0;
@@ -3104,6 +3172,23 @@ function renderAttract(now) {
   octx.setTransform(1, 0, 0, 1, 0, 0); octx.clearRect(0, 0, ov.width, ov.height);
 }
 
+// unlockable reticle shapes for red dot and holographic sights
+function drawReticle(c, cx, cy, style, col) {
+  c.fillStyle = col; c.strokeStyle = col; c.lineWidth = 1.8; c.shadowColor = col; c.shadowBlur = 4;
+  const dot = (r) => { c.beginPath(); c.arc(cx, cy, r, 0, TAU); c.fill(); };
+  const line = (x0, y0, x1, y1) => { c.beginPath(); c.moveTo(cx + x0, cy + y0); c.lineTo(cx + x1, cy + y1); c.stroke(); };
+  if (style === 'circle') { dot(1.8); c.beginPath(); c.arc(cx, cy, 11, 0, TAU); c.stroke(); }
+  else if (style === 'chevron') { c.beginPath(); c.moveTo(cx - 8, cy + 7); c.lineTo(cx, cy); c.lineTo(cx + 8, cy + 7); c.stroke(); }
+  else if (style === 'cross') { line(-12, 0, -4, 0); line(4, 0, 12, 0); line(0, -12, 0, -4); line(0, 4, 0, 12); dot(1.4); }
+  else if (style === 'tri') { c.beginPath(); c.moveTo(cx, cy - 6); c.lineTo(cx + 6, cy + 5); c.lineTo(cx - 6, cy + 5); c.closePath(); c.stroke(); dot(1.2); }
+  else if (style === 'ring') { c.lineWidth = 2.4; c.beginPath(); c.arc(cx, cy, 7, 0, TAU); c.stroke(); }
+  else if (style === 'tdot') { dot(1.8); line(-10, 0, -4, 0); line(4, 0, 10, 0); line(0, 4, 0, 11); }
+  else if (style === 'skull') { c.beginPath(); c.arc(cx, cy - 2, 6, Math.PI * 0.85, Math.PI * 2.15); c.lineTo(cx + 4, cy + 6); c.lineTo(cx - 4, cy + 6); c.closePath(); c.stroke(); c.beginPath(); c.arc(cx - 2.4, cy - 2, 1.4, 0, TAU); c.arc(cx + 2.4, cy - 2, 1.4, 0, TAU); c.fill(); }
+  else if (style === 'star') { c.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 3 : 8, a = -Math.PI / 2 + i * Math.PI / 5; c.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } c.closePath(); c.stroke(); }
+  else dot(2.2);
+  c.shadowBlur = 0;
+}
+
 // ============================================================== overlay
 function drawOverlay(now, players, st, scoped, ads, moving, sprint) {
   const c = octx;
@@ -3167,8 +3252,8 @@ function drawOverlay(now, players, st, scoped, ads, moving, sprint) {
   // reflex / holographic reticle while aiming
   if (you.alive && !scoped && adsT > 0.75 && (st.optic === 'reddot' || st.optic === 'holo')) {
     c.globalAlpha = Math.min(1, (adsT - 0.75) * 4);
-    c.fillStyle = '#ff3020'; c.strokeStyle = '#ff3020'; c.lineWidth = 1.6;
-    c.beginPath(); c.arc(cx, cy, 2.2, 0, TAU); c.fill();
+    drawReticle(c, cx, cy, loadout.reticle, (S.RETICLE_COLORS.find((r) => r.id === loadout.rcol) || S.RETICLE_COLORS[0]).hex);
+    c.strokeStyle = (S.RETICLE_COLORS.find((r) => r.id === loadout.rcol) || S.RETICLE_COLORS[0]).hex;
     if (st.optic === 'holo') { const R = Math.min(W, H) * 0.035; c.beginPath(); c.arc(cx, cy, R, 0, TAU); c.stroke(); for (const k of [0, 1, 3]) { const an = k * Math.PI / 2; c.beginPath(); c.moveTo(cx + Math.cos(an) * R, cy + Math.sin(an) * R); c.lineTo(cx + Math.cos(an) * R * 0.72, cy + Math.sin(an) * R * 0.72); c.stroke(); } }
     c.globalAlpha = 1;
   }

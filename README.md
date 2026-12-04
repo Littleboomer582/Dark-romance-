@@ -86,6 +86,15 @@ An online **team-vs-team** (Allies vs Axis) **first-person** 3D WWII shooter bui
   - **Slide:** sprint, then press crouch.
   - **Prone:** slow, but steadier and harder to hit; the bipod works prone.
   - Jumping makes shots inaccurate.
+- **Levels and rewards** (REWARDS on the main menu):
+  - **Earning XP:** every point you score in a match gives XP (kills, headshots, assists, captures, plants and more). You also get +300 XP for finishing a match and +600 XP for a win.
+  - **50 levels** unlock:
+    - **14 weapon camos:** Olive Drab, Woodland, Desert Tan, Tiger Stripe, Splinter, Arctic, Digital, Urban, Red Tiger, Blue Tiger, Carbon Fiber, Gold (level 40), Diamond (level 45) and Dark Matter (level 50).
+    - **Reticles for red dot and holographic sights:** Circle Dot, Chevron, Crosshair, Triangle, Ring, T-Dot, Skull and Star, in green, blue, yellow, purple or white.
+    - **Wearables:** operator faces, headgear, uniforms and gear, plus new accessories (shoulder radio, headset, sunglasses, bandolier, gas mask bag and medic pouch).
+  - Locked items show the level they open at. Leveling up shows what you unlocked.
+  - Everyone in the match sees your camo and wearables.
+  - Progress is saved on your device.
 - **Custom operator** (OPERATOR on the main menu): choose your soldier's skin tone, face (stubble, mustache, beard or scarf mask), hair, headgear (helmet, helmet with net, helmet and goggles, field cap, beret, boonie hat, or bare head), uniform (standard, woodland camo, desert, winter whites, night ops) and gear (webbing, chest rig or light). A turning 3D preview shows the result, and everyone in the match sees your operator. The team armband and name color still show your side.
 - **Starter classes:** eight ready-made classes, each a full setup: Assault, Run & Gun, Sniper, Support, Breacher, Stealth, WWII Rifleman and WWII Commando. Pick one, then change anything you like.
 - **Equipment**:

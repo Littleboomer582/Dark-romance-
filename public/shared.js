@@ -273,7 +273,37 @@
       tactical: TACTICALS[lo.tactical] ? lo.tactical : 'flash',
       perks: PERK_SLOTS.map((ids, i) => (Array.isArray(lo.perks) && ids.includes(lo.perks[i]) ? lo.perks[i] : DEFAULT_PERKS[i])),
       op: cleanOperator(lo.op),
+      camo: CAMOS.some((c) => c.id === lo.camo) ? lo.camo : 'none',
+      reticle: RETICLES.some((c) => c.id === lo.reticle) ? lo.reticle : 'dot',
+      rcol: RETICLE_COLORS.some((c) => c.id === lo.rcol) ? lo.rcol : 'red',
     };
+  }
+  // ---- progression: XP from points, 50 levels, each unlocking camos, reticles and wearables
+  const MAX_LEVEL = 50;
+  const xpToNext = (level) => 400 + 80 * level;
+  function levelInfo(xp) {
+    let level = 1, left = Math.max(0, xp | 0);
+    while (level < MAX_LEVEL && left >= xpToNext(level)) { left -= xpToNext(level); level++; }
+    return { level, into: left, need: level >= MAX_LEVEL ? 0 : xpToNext(level), max: level >= MAX_LEVEL };
+  }
+  const item = ([id, name, lvl, extra]) => Object.assign({ id, name, lvl }, extra || {});
+  const CAMOS = [['none', 'No camo', 1], ['olive', 'Olive Drab', 2], ['woodland', 'Woodland', 4], ['desert', 'Desert Tan', 6], ['tiger', 'Tiger Stripe', 9],
+    ['splinter', 'Splinter', 12], ['arctic', 'Arctic', 15], ['digital', 'Digital', 18], ['urban', 'Urban', 21], ['redtiger', 'Red Tiger', 25],
+    ['bluetiger', 'Blue Tiger', 29], ['carbon', 'Carbon Fiber', 33], ['gold', 'Gold', 40], ['diamond', 'Diamond', 45], ['dark', 'Dark Matter', 50]].map(item);
+  const RETICLES = [['dot', 'Dot', 1], ['circle', 'Circle Dot', 3], ['chevron', 'Chevron', 7], ['cross', 'Crosshair', 11], ['tri', 'Triangle', 16],
+    ['ring', 'Ring', 20], ['tdot', 'T-Dot', 27], ['skull', 'Skull', 36], ['star', 'Star', 43]].map(item);
+  const RETICLE_COLORS = [['red', 'Red', 1, { hex: '#ff3020' }], ['green', 'Green', 13, { hex: '#40ff60' }], ['blue', 'Blue', 23, { hex: '#40a8ff' }],
+    ['yellow', 'Yellow', 31, { hex: '#ffe040' }], ['purple', 'Purple', 38, { hex: '#c060ff' }], ['white', 'White', 47, { hex: '#ffffff' }]].map(item);
+  // level needed for each operator option (wearables)
+  const OP_LOCKS = { skin: [1, 1, 1, 1, 1], face: [1, 2, 5, 10, 19], hair: [1, 1, 1, 1, 1], head: [1, 3, 14, 8, 17, 22, 1], uni: [1, 5, 10, 14, 24], gear: [1, 7, 1], acc: [1, 11, 16, 26, 30, 35, 39] };
+  const opLevel = (key, i) => (OP_LOCKS[key] && OP_LOCKS[key][i]) || 1;
+  function unlocksAt(level) {
+    const out = [];
+    for (const c of CAMOS) if (c.lvl === level && c.id !== 'none') out.push({ kind: 'Camo', name: c.name });
+    for (const c of RETICLES) if (c.lvl === level && c.lvl > 1) out.push({ kind: 'Reticle', name: c.name });
+    for (const c of RETICLE_COLORS) if (c.lvl === level && c.lvl > 1) out.push({ kind: 'Reticle color', name: c.name });
+    for (const k of Object.keys(OP_LOCKS)) OP_LOCKS[k].forEach((l, i) => { if (l === level && l > 1) out.push({ kind: OPERATOR[k].label, name: OPERATOR[k].opts[i] }); });
+    return out;
   }
   // custom operator: what your soldier looks like to everyone
   const OPERATOR = {
@@ -283,6 +313,7 @@
     head: { label: 'Headgear', opts: ['Combat helmet', 'Helmet with net', 'Helmet and goggles', 'Field cap', 'Beret', 'Boonie hat', 'Bare head'] },
     uni: { label: 'Uniform', opts: ['Standard issue', 'Woodland camo', 'Desert', 'Winter whites', 'Night ops'] },
     gear: { label: 'Gear', opts: ['Webbing and pouches', 'Chest rig', 'Light (belt only)'] },
+    acc: { label: 'Accessory', opts: ['None', 'Shoulder radio', 'Headset', 'Sunglasses', 'Bandolier', 'Gas mask bag', 'Medic pouch'] },
   };
   const OP_KEYS = Object.keys(OPERATOR);
   function cleanOperator(op) {
@@ -848,6 +879,7 @@
     hasLOS, hasLOS3, moveSpeed, applyMove, currentSpread, eyeHeight, bodyHeight, headZone, clamp,
     groundAt, stepMove, newMoveState, GRAVITY, JUMP_V, SPRINT_MAX,
     WEATHER, WEATHER_IDS, LETHALS, TACTICALS, PERKS, PERK_SLOTS, DEFAULT_PERKS, STARTER_CLASSES, streakCost, OPERATOR, OP_KEYS, cleanOperator, operatorCode,
+    MAX_LEVEL, xpToNext, levelInfo, CAMOS, RETICLES, RETICLE_COLORS, OP_LOCKS, opLevel, unlocksAt,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Shared = api;
