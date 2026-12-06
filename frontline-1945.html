@@ -212,6 +212,10 @@ body.hardcore #bottomLeft, body.hardcore #ammo { display: none; }
 .rw-row.got { opacity: 1; }
 .rw-row .rw-lv { flex: 0 0 96px; color: #ffe2a4; font-weight: 600; }
 .rw-row em { color: #c8b98a; font-style: normal; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.wlvl { position: relative; margin: 8px 0 4px; padding: 5px 10px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: #e8dcb8; overflow: hidden; }
+.wlvl b { color: #ffe2a4; }
+.wlvl i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); }
+.lo-classes button:disabled, .lo-weapons button:disabled, .lo-sec button:disabled, .lo-atts button:disabled { opacity: .42; cursor: not-allowed; }
 
 </style>
 </head>
@@ -434,6 +438,7 @@ body.hardcore #bottomLeft, body.hardcore #ammo { display: none; }
           </label>
         </div>
         <p class="lo-desc" id="qualityNote"></p>
+        <label class="check"><input type="checkbox" id="deafen"> Muffled hearing for a moment after an explosion right next to you</label>
       </div>
       <div class="tab hidden" id="tab-pad">
         <p class="tag" id="padStatus"></p>
@@ -817,8 +822,37 @@ body.hardcore #bottomLeft, body.hardcore #ammo { display: none; }
   // level needed for each operator option (wearables)
   const OP_LOCKS = { skin: [1, 1, 1, 1, 1], face: [1, 2, 5, 10, 19], hair: [1, 1, 1, 1, 1], head: [1, 3, 14, 8, 17, 22, 1], uni: [1, 5, 10, 14, 24], gear: [1, 7, 1], acc: [1, 11, 16, 26, 30, 35, 39] };
   const opLevel = (key, i) => (OP_LOCKS[key] && OP_LOCKS[key][i]) || 1;
+  // ---- guns unlock with your player level; each gun's attachments unlock with that gun's own weapon level
+  const START_GUNS = ['thompson', 'mp40', 'garand', 'kar98k', 'trenchgun', 'colt'];
+  const SIDEARM_ORDER = ['colt', 'p38', 'tt33', 'nambu', 'revolver', 'makarov', 'cz75', 'm9', 'usp45', 'glock18', 'fiveseven', 'b93r', 'deagle'];
+  const GUN_LEVEL = {};
+  {
+    const eraRank = { ww2: 0, cw: 1, modern: 2 };
+    const rest = Object.keys(WEAPONS).filter((k) => !WEAPONS[k].secondary && !START_GUNS.includes(k));
+    const byEra = [0, 1, 2].map((e) => rest.filter((k) => eraRank[WEAPONS[k].era || 'ww2'] === e));
+    const order = [];
+    for (const list of byEra) { // interleave classes inside each era so every class keeps getting new guns
+      const groups = {}; for (const k of list) (groups[WEAPONS[k].cls] = groups[WEAPONS[k].cls] || []).push(k);
+      const keys = Object.keys(groups);
+      for (let i = 0; order.length < rest.length && keys.some((c) => groups[c][i]); i++) for (const c of keys) if (groups[c][i]) order.push(groups[c][i]);
+    }
+    order.forEach((k, i) => { GUN_LEVEL[k] = 2 + Math.floor(i * 46 / Math.max(1, order.length - 1)); });
+    for (const k of START_GUNS) GUN_LEVEL[k] = 1;
+    SIDEARM_ORDER.forEach((k, i) => { if (WEAPONS[k]) GUN_LEVEL[k] = i === 0 ? 1 : 3 * i + 1; });
+    for (const k of Object.keys(WEAPONS)) if (!GUN_LEVEL[k]) GUN_LEVEL[k] = 1;
+  }
+  const gunLevel = (id) => GUN_LEVEL[id] || 1;
+  const wpnXpToNext = (lvl) => 250 + 100 * lvl;
+  function weaponLevelInfo(id, xp) {
+    const w = WEAPONS[id]; const max = (w ? w.allowed.length : 0) + 1;
+    let level = 1, left = Math.max(0, xp | 0);
+    while (level < max && left >= wpnXpToNext(level)) { left -= wpnXpToNext(level); level++; }
+    return { level, into: left, need: level >= max ? 0 : wpnXpToNext(level), max: level >= max, next: level < max ? w.allowed[level - 1] : null };
+  }
+  const attLevel = (id, att) => { const w = WEAPONS[id]; const i = w ? w.allowed.indexOf(att) : -1; return i < 0 ? 99 : i + 2; };
   function unlocksAt(level) {
     const out = [];
+    for (const k of Object.keys(GUN_LEVEL)) if (GUN_LEVEL[k] === level && level > 1) out.push({ kind: WEAPONS[k].secondary ? 'Sidearm' : WEAPONS[k].cls, name: WEAPONS[k].name });
     for (const c of CAMOS) if (c.lvl === level && c.id !== 'none') out.push({ kind: 'Camo', name: c.name });
     for (const c of RETICLES) if (c.lvl === level && c.lvl > 1) out.push({ kind: 'Reticle', name: c.name });
     for (const c of RETICLE_COLORS) if (c.lvl === level && c.lvl > 1) out.push({ kind: 'Reticle color', name: c.name });
@@ -1399,7 +1433,7 @@ body.hardcore #bottomLeft, body.hardcore #ammo { display: none; }
     hasLOS, hasLOS3, moveSpeed, applyMove, currentSpread, eyeHeight, bodyHeight, headZone, clamp,
     groundAt, stepMove, newMoveState, GRAVITY, JUMP_V, SPRINT_MAX,
     WEATHER, WEATHER_IDS, LETHALS, TACTICALS, PERKS, PERK_SLOTS, DEFAULT_PERKS, STARTER_CLASSES, streakCost, OPERATOR, OP_KEYS, cleanOperator, operatorCode,
-    MAX_LEVEL, xpToNext, levelInfo, CAMOS, RETICLES, RETICLE_COLORS, OP_LOCKS, opLevel, unlocksAt,
+    MAX_LEVEL, xpToNext, levelInfo, gunLevel, weaponLevelInfo, attLevel, wpnXpToNext, CAMOS, RETICLES, RETICLE_COLORS, OP_LOCKS, opLevel, unlocksAt,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Shared = api;
@@ -4714,7 +4748,7 @@ const BIND_LABELS = {
 // keys 5/6/7 fire your 1st/2nd/3rd chosen scorestreak
 const myStreakList = () => (you && you.ksl) || loadout.streaks;
 const ksKey = (id) => (typeof padActive === 'function' && padActive() ? ['D-pad up', 'D-pad left', 'D-pad right'][myStreakList().indexOf(id)] : keyName(settings.binds['ks' + (myStreakList().indexOf(id) + 1)]));
-const settings = Object.assign({ padSens: 1, padDead: 0.15, padLayout: 'default', padAds: 'hold', padAssist: true, padInvert: false, padSouthpaw: false, padAutoSprint: false, padRumble: true, adsSens: 1, invertY: false, fov: isTouch ? 70 : 75, volume: 0.8, quality: isTouch ? 'low' : 'high' }, loadSaved('fl_settings', {}));
+const settings = Object.assign({ deafen: true, padSens: 1, padDead: 0.15, padLayout: 'default', padAds: 'hold', padAssist: true, padInvert: false, padSouthpaw: false, padAutoSprint: false, padRumble: true, adsSens: 1, invertY: false, fov: isTouch ? 70 : 75, volume: 0.8, quality: isTouch ? 'low' : 'high' }, loadSaved('fl_settings', {}));
 settings.binds = Object.assign({}, DEFAULT_BINDS, settings.binds || {});
 function saveSettings() { save('fl_settings', settings); }
 function keyName(code) {
@@ -4735,7 +4769,7 @@ let eraFilter = loadSaved('fl_era', 'all');
 const SECONDARY_IDS = Object.keys(S.WEAPONS).filter((k) => S.WEAPONS[k].secondary);
 const PRIMARY_IDS = Object.keys(S.WEAPONS).filter((k) => !S.WEAPONS[k].secondary);
 let loadout = S.sanitizeLoadout(loadSaved('fl_loadout', { primary: 'thompson', atts: ['grip', 'aperture'], secondary: 'colt', secAtts: [] }));
-queueMicrotask(() => { enforceUnlocks(loadout); });
+queueMicrotask(() => { enforceUnlocks(loadout); save('fl_loadout', loadout); menuLoadout.render(); gameLoadout.render(); });
 
 // ============================================================= progression: XP, levels and unlocks
 let progress = Object.assign({ xp: 0 }, loadSaved('fl_progress', {}));
@@ -4744,6 +4778,14 @@ const myLevel = () => S.levelInfo(progress.xp).level;
 function enforceUnlocks(lo) {
   const lv = S.levelInfo(progress.xp).level;
   const locked = (list, id) => { const c = list.find((x) => x.id === id); return !c || c.lvl > lv; };
+  if (lo.primary && S.gunLevel(lo.primary) > lv) {
+    const cl = S.WEAPONS[lo.primary].cls;
+    lo.primary = PRIMARY_IDS.find((k) => S.WEAPONS[k].cls === cl && S.gunLevel(k) <= lv) || 'thompson';
+  }
+  if (lo.secondary && S.gunLevel(lo.secondary) > lv) lo.secondary = 'colt';
+  const wl = (id) => S.weaponLevelInfo(id, (progress.wxp || {})[id] || 0).level;
+  if (Array.isArray(lo.atts)) lo.atts = lo.atts.filter((a) => S.attLevel(lo.primary, a) <= wl(lo.primary));
+  if (Array.isArray(lo.secAtts)) lo.secAtts = lo.secAtts.filter((a) => S.attLevel(lo.secondary, a) <= wl(lo.secondary));
   if (locked(S.CAMOS, lo.camo)) lo.camo = 'none';
   if (locked(S.RETICLES, lo.reticle)) lo.reticle = 'dot';
   if (locked(S.RETICLE_COLORS, lo.rcol)) lo.rcol = 'red';
@@ -4764,6 +4806,22 @@ function addXP(n, now) {
   }
 }
 const lockTag = (lvl) => '🔒 Lv ' + lvl;
+const weaponLvl = (id) => S.weaponLevelInfo(id, (progress.wxp || {})[id] || 0);
+// weapon XP: kills and assists with a gun level that gun up; each weapon level unlocks its next attachment
+function addWeaponXP(id, n, now) {
+  if (!S.WEAPONS[id] || !(n > 0)) return;
+  progress.wxp = progress.wxp || {};
+  const before = weaponLvl(id);
+  progress.wxp[id] = (progress.wxp[id] || 0) + Math.round(n);
+  save('fl_progress', progress);
+  const after = weaponLvl(id);
+  for (let l = before.level + 1; l <= after.level; l++) {
+    const att = S.WEAPONS[id].allowed[l - 2];
+    if (!att) continue;
+    notice(`${S.WEAPONS[id].name} reached weapon level ${l}: ${S.ATTACHMENTS[att].name} unlocked`, true, now);
+    tone(990, 0.1, 0.06, 'triangle'); setTimeout(() => tone(1480, 0.18, 0.06, 'triangle'), 110);
+  }
+}
 
 function buildLoadout(el) {
   let cls = S.WEAPONS[loadout.primary].cls;
@@ -4786,31 +4844,35 @@ function buildLoadout(el) {
     for (const a of w.allowed) {
       const on = list.includes(a);
       const slotTaken = list.find((x) => x !== a && S.ATTACHMENTS[x].slot === S.ATTACHMENTS[a].slot);
-      const disabled = !on && (list.length >= max || !!slotTaken);
-      row.appendChild(btn(S.ATTACHMENTS[a].name, on, () => {
+      const needW = S.attLevel(weaponId, a), haveW = weaponLvl(weaponId).level, attLocked = needW > haveW;
+      const disabled = attLocked || (!on && (list.length >= max || !!slotTaken));
+      row.appendChild(btn(attLocked ? `${S.ATTACHMENTS[a].name} · 🔒 weapon Lv ${needW}` : S.ATTACHMENTS[a].name, on, () => {
         if (on) loadout[key] = list.filter((x) => x !== a);
         else loadout[key] = list.concat([a]);
         desc = S.ATTACHMENTS[a].name + ': ' + S.ATTACHMENTS[a].desc;
         commit();
-      }, disabled, slotTaken ? 'Conflicts with ' + S.ATTACHMENTS[slotTaken].name : S.ATTACHMENTS[a].desc));
+      }, disabled, attLocked ? `Get kills with the ${w.name} to reach weapon level ${needW}` : slotTaken ? 'Conflicts with ' + S.ATTACHMENTS[slotTaken].name : S.ATTACHMENTS[a].desc));
     }
     return row;
   }
   function render() {
     el.innerHTML = '';
+    if (!PRIMARY_IDS.some((k) => S.WEAPONS[k].cls === cls && S.gunLevel(k) <= myLevel())) cls = S.WEAPONS[loadout.primary].cls;
     const w = S.WEAPONS[loadout.primary];
     const inEra = (k) => eraFilter === 'all' || S.WEAPONS[k].era === eraFilter;
     el.appendChild(div('lo-label', 'Starter classes · pick one, then change anything you like'));
     const sc = div('lo-classes starter');
     for (const c of S.STARTER_CLASSES) {
-      const lo = S.sanitizeLoadout(Object.assign({}, c.lo, { streaks: loadout.streaks }));
+      const lo = enforceUnlocks(S.sanitizeLoadout(Object.assign({}, loadout, { atts: [], secAtts: [] }, c.lo))); // keeps your operator, camo and streaks
+      const need = Math.max(S.gunLevel(c.lo.primary), S.gunLevel(c.lo.secondary || 'colt')), clsLocked = need > myLevel();
       const same = ['primary', 'secondary', 'lethal', 'tactical'].every((k) => lo[k] === loadout[k]) && lo.perks.join() === loadout.perks.join() && lo.atts.join() === loadout.atts.join();
-      sc.appendChild(btn(c.name, same, () => {
+      sc.appendChild(btn(c.name, same && !clsLocked, () => {
         loadout = lo; cls = S.WEAPONS[lo.primary].cls;
         if (eraFilter !== 'all' && S.WEAPONS[lo.primary].era !== eraFilter) { eraFilter = 'all'; save('fl_era', 'all'); }
         desc = c.name + ': ' + c.desc + ' ' + S.WEAPONS[lo.primary].name + ', ' + S.WEAPONS[lo.secondary].name + ', ' + S.LETHALS[lo.lethal].name + ', ' + S.TACTICALS[lo.tactical].name + ', ' + lo.perks.map((k) => S.PERKS[k].name).join(', ') + '.';
         commit();
-      }, false, c.desc));
+      }, clsLocked, clsLocked ? `Unlocks at level ${need}` : c.desc));
+      if (clsLocked) sc.lastChild.textContent = `${c.name} · ${lockTag(need)}`;
     }
     el.appendChild(sc);
     el.appendChild(div('lo-label', 'Era'));
@@ -4822,12 +4884,15 @@ function buildLoadout(el) {
     for (const c of CLASSES) {
       const list = PRIMARY_IDS.filter((k) => S.WEAPONS[k].cls === c && inEra(k));
       if (!list.length) continue;
-      cr.appendChild(btn(c, c === cls, () => { cls = c; loadout.primary = list[0]; loadout.atts = []; commit(); }));
+      const firstOpen = list.find((k) => S.gunLevel(k) <= myLevel());
+      const minLv = Math.min(...list.map((k) => S.gunLevel(k)));
+      cr.appendChild(btn(firstOpen ? c : `${c} · ${lockTag(minLv)}`, c === cls, () => { cls = c; loadout.primary = firstOpen; loadout.atts = []; commit(); }, !firstOpen));
     }
     el.appendChild(cr);
     const wr = div('lo-weapons');
     for (const k of PRIMARY_IDS.filter((k) => S.WEAPONS[k].cls === cls && (inEra(k) || k === loadout.primary))) {
-      wr.appendChild(btn(S.WEAPONS[k].name, k === loadout.primary, () => { loadout.primary = k; commit(); }));
+      const gl = S.gunLevel(k), gLocked = gl > myLevel();
+      wr.appendChild(btn(gLocked ? `${S.WEAPONS[k].name} · ${lockTag(gl)}` : S.WEAPONS[k].name, k === loadout.primary, () => { loadout.primary = k; commit(); }, gLocked, gLocked ? `Unlocks at level ${gl}` : ''));
     }
     el.appendChild(wr);
     const st = S.computeStats(loadout.primary, loadout.atts, loadout.perks);
@@ -4848,12 +4913,15 @@ function buildLoadout(el) {
     stats.appendChild(div('', 'Magazine'));
     stats.appendChild(div('', `${st.mag} rds · ${(st.reload / 1000).toFixed(1)}s reload · ${w.nation}${st.auto ? ' · full-auto' : ''}`));
     el.appendChild(stats);
-    el.appendChild(div('lo-label', `Attachments (${loadout.atts.length}/${S.MAX_ATTACHMENTS}) · one per slot`));
+    const wli = weaponLvl(loadout.primary);
+    const wlBox = div('wlvl'); wlBox.innerHTML = `${esc(w.name)} · weapon level <b>${wli.level}</b>${wli.max ? ' · all attachments unlocked' : ` · ${wli.into} / ${wli.need} XP · next: ${esc(S.ATTACHMENTS[wli.next].name)}`}<i style="width:${wli.max ? 100 : Math.round(wli.into / wli.need * 100)}%"></i>`;
+    el.appendChild(wlBox);
+    el.appendChild(div('lo-label', `Attachments (${loadout.atts.length}/${S.MAX_ATTACHMENTS}) · one per slot · get kills with this gun to unlock more`));
     el.appendChild(attRow(loadout.primary, loadout.atts, S.MAX_ATTACHMENTS, 'atts'));
     el.appendChild(div('lo-desc', desc));
     el.appendChild(div('lo-label', 'Sidearm'));
     const sr = div('lo-sec');
-    for (const k of SECONDARY_IDS.filter((k) => inEra(k) || k === loadout.secondary)) sr.appendChild(btn(S.WEAPONS[k].name, k === loadout.secondary, () => { loadout.secondary = k; loadout.secAtts = []; commit(); }));
+    for (const k of SECONDARY_IDS.filter((k) => inEra(k) || k === loadout.secondary)) { const gl = S.gunLevel(k), gLocked = gl > myLevel(); sr.appendChild(btn(gLocked ? `${S.WEAPONS[k].name} · ${lockTag(gl)}` : S.WEAPONS[k].name, k === loadout.secondary, () => { loadout.secondary = k; loadout.secAtts = []; commit(); }, gLocked)); }
     el.appendChild(sr);
     el.appendChild(div('lo-label', `Sidearm attachment (${loadout.secAtts.length}/${S.MAX_SEC_ATTACHMENTS})`));
     el.appendChild(attRow(loadout.secondary, loadout.secAtts, S.MAX_SEC_ATTACHMENTS, 'secAtts'));
@@ -4903,7 +4971,7 @@ function buildLoadout(el) {
     el.appendChild(kr);
     el.appendChild(div('lo-desc', streakSel.length < 3 ? 'Pick ' + (3 - streakSel.length) + ' more.' + (ksDesc ? ' ' + ksDesc : '') : ksDesc));
   }
-  function commit() { loadout = S.sanitizeLoadout(loadout); if (streakSel.length === 3) streakSel = loadout.streaks.slice(); save('fl_loadout', loadout); render(); }
+  function commit() { loadout = enforceUnlocks(S.sanitizeLoadout(loadout)); if (streakSel.length === 3) streakSel = loadout.streaks.slice(); save('fl_loadout', loadout); render(); }
   render();
   return { render };
 }
@@ -4921,23 +4989,33 @@ $('controlsHelp').innerHTML = isTouch
 
 // ================================================================== audio
 let actx = null, noiseBuf = null, soundsThisFrame = 0, master = null;
-let muffle = null, rainSrc = null;
+let muffle = null, rainSrc = null, limiter = null, stepsThisFrame = 0;
+// keep the audio running: browsers and phones suspend it when you switch apps, lock the screen or change audio devices
+function keepAudioAlive() {
+  if (actx && actx.state !== 'running' && actx.state !== 'closed') actx.resume().catch(() => {});
+  if (muffle && !Number.isFinite(muffle.frequency.value)) muffle.frequency.value = 20000;
+}
+for (const ev of ['keydown', 'mousedown', 'touchstart', 'pointerdown', 'focus']) addEventListener(ev, keepAudioAlive, { passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) keepAudioAlive(); });
+setInterval(keepAudioAlive, 2000);
 function initAudio() {
-  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  if (actx) { if (actx.state !== 'running' && actx.state !== 'closed') actx.resume().catch(() => {}); return; }
   try {
     actx = new (window.AudioContext || window.webkitAudioContext)();
     master = actx.createGain(); master.gain.value = settings.volume;
     muffle = actx.createBiquadFilter(); muffle.type = 'lowpass'; muffle.frequency.value = 20000;
-    master.connect(muffle); muffle.connect(actx.destination);
+    // a limiter at the end keeps many overlapping gunshots from clipping or overloading the output
+    limiter = actx.createDynamicsCompressor(); limiter.threshold.value = -10; limiter.knee.value = 6; limiter.ratio.value = 12; limiter.attack.value = 0.003; limiter.release.value = 0.25;
+    master.connect(muffle); muffle.connect(limiter); limiter.connect(actx.destination);
     noiseBuf = actx.createBuffer(1, actx.sampleRate * 1.5, actx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   } catch (e) { actx = null; }
 }
 function noise(freq, dur, vol) {
-  if (!actx || vol <= 0.01 || soundsThisFrame > 6) return;
+  if (!actx || vol <= 0.01 || soundsThisFrame > 10) return;
   soundsThisFrame++;
-  const src = actx.createBufferSource(); src.buffer = noiseBuf;
+  const src = actx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
   const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq;
   const g = actx.createGain(); const t = actx.currentTime;
   g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
@@ -4959,15 +5037,15 @@ const SHOT_SND = { // crack HP, body LP, body decay, thump Hz, tail decay, gain
 };
 function volAt(x, y) { return Math.max(0, 1 - Math.hypot(x - pred.x, y - pred.y) / 2400); }
 function nz(dest, t, type, f, q, peak, attack, decay) {
-  const src = actx.createBufferSource(); src.buffer = noiseBuf;
+  const src = actx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
   const fl = actx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q || 0.7;
   const g = actx.createGain();
   g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
   src.connect(fl); fl.connect(g); g.connect(dest);
   src.start(t, Math.random() * 0.8); src.stop(t + attack + decay + 0.05);
 }
-function playShot(wid, x, y, sup) {
-  const w = S.WEAPONS[wid]; if (!w || !actx || soundsThisFrame > 6) return;
+function playShot(wid, x, y, sup, mine) {
+  const w = S.WEAPONS[wid]; if (!w || !actx || (!mine && soundsThisFrame > 10)) return;
   const near = volAt(x, y); if (near <= 0.01) return;
   soundsThisFrame++;
   const [hp, lp, bd, th, tail, gain] = SHOT_SND[w.cls] || SHOT_SND.SMG;
@@ -5248,6 +5326,7 @@ function notice(text, good, now) {
 let ptsPop = { n: 0, why: '', t: 0 };
 function pointsEarned(e, now) {
   addXP(e.n, now);
+  if (['Kill', 'Headshot', 'Assist'].includes(e.w) && you && you.g && you.g[you.slot]) addWeaponXP(you.g[you.slot][0], e.n, now);
   if (now - ptsPop.t < 1500) { ptsPop.n += e.n; ptsPop.why = e.w; } else ptsPop = { n: e.n, why: e.w, t: now };
   ptsPop.t = now;
 }
@@ -5423,7 +5502,7 @@ function handleEvent(e, now) {
           if (now - (muzzleLight.userData.t || 0) > 60 && Math.hypot(e.x - pred.x, e.y - pred.y) < 900) { muzzleLight.position.set(start.x, start.y, start.z); muzzleLight.intensity = 2500; muzzleLight.userData.t = now; }
         }
       }
-      if (e.p === 0) playShot(e.w, e.x, e.y, e.u);
+      if (e.p === 0) playShot(e.w, e.x, e.y, e.u, isMe);
       if (Math.random() < (isMe ? 0.5 : 0.8)) spawnTracer(start, end, e.u);
       if (e.k) burst(end, 'blood', 5, 60); else { burst(end, 'dust', 4, 50); burst(end, 'spark', 2, 120); addImpact(end); }
       if (!isMe && teamOf(e.i) !== (you && you.team)) nearMiss(start, end, now);
@@ -5459,7 +5538,7 @@ function handleEvent(e, now) {
         break;
       }
       spawnExplosion(e.x, e.z || 5, e.y, now);
-      { const d = Math.hypot(e.x - pred.x, e.y - pred.y); if (muffle && you && you.alive && d < 420) { const t0 = actx.currentTime; muffle.frequency.cancelScheduledValues(t0); muffle.frequency.setValueAtTime(250 + 2200 * (d / 420), t0); muffle.frequency.exponentialRampToValueAtTime(20000, t0 + 3.2); tone(3600, 1.6, 0.05 * (1 - d / 420), 'sine'); supp = Math.min(1, supp + 0.6 * (1 - d / 420)); } }
+      { const d = Math.hypot(e.x - pred.x, e.y - pred.y); if (you && you.alive && d < 420) supp = Math.min(1, supp + 0.6 * (1 - d / 420)); if (muffle && settings.deafen !== false && you && you.alive && d < 260) { const t0 = actx.currentTime; muffle.frequency.cancelScheduledValues(t0); muffle.frequency.setValueAtTime(1200 + 4000 * (d / 260), t0); muffle.frequency.exponentialRampToValueAtTime(20000, t0 + 1.4); muffle.frequency.setValueAtTime(20000, t0 + 1.45); tone(3600, 0.9, 0.035 * (1 - d / 260), 'sine'); } }
       if (volAt(e.x, e.y) > 0.6) rumble(260, volAt(e.x, e.y), 0.6 * volAt(e.x, e.y));
       noise(500, 0.9, volAt(e.x, e.y) * 0.9);
       shake = Math.max(shake, 14 * volAt(e.x, e.y));
@@ -6726,8 +6805,14 @@ function spawnBang(x, h, y, now, flash) {
 function footstep(x, y, sprint, crouch) {
   const v = volAt(x, y);
   const d = Math.hypot(x - pred.x, y - pred.y);
-  if (d > 1100 || v <= 0 || soundsThisFrame > 6) return;
-  noise(sprint ? 420 : 320, 0.07, (crouch ? 0.05 : sprint ? 0.16 : 0.1) * Math.max(0, 1 - d / 1100));
+  if (!actx || d > 1100 || v <= 0 || stepsThisFrame >= 2) return;
+  stepsThisFrame++;
+  const vol = (crouch ? 0.05 : sprint ? 0.16 : 0.1) * Math.max(0, 1 - d / 1100);
+  const src = actx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const f = actx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = sprint ? 420 : 320;
+  const g = actx.createGain(), t = actx.currentTime;
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+  src.connect(f); f.connect(g); g.connect(master); src.start(t, Math.random()); src.stop(t + 0.1);
 }
 const fireFx = new Map(), cloudFx = new Map(), packFx = new Map();
 function updateZonesFx(now, dt) {
@@ -7112,6 +7197,7 @@ function openSettings() {
   $('fovSet').value = settings.fov; $('fovVal').textContent = settings.fov;
   $('volSet').value = settings.volume; $('volVal').textContent = Math.round(settings.volume * 100) + '%';
   $('quality').value = settings.quality;
+  $('deafen').checked = settings.deafen !== false;
 }
 function closeSettings() {
   rebinding = null;
@@ -7147,6 +7233,7 @@ $('adsSens').addEventListener('input', () => { settings.adsSens = +$('adsSens').
 $('invertY').addEventListener('change', () => { settings.invertY = $('invertY').checked; saveSettings(); });
 $('fovSet').addEventListener('input', () => { settings.fov = +$('fovSet').value; $('fovVal').textContent = settings.fov; saveSettings(); });
 $('volSet').addEventListener('input', () => { settings.volume = +$('volSet').value; $('volVal').textContent = Math.round(settings.volume * 100) + '%'; if (master) master.gain.value = settings.volume; saveSettings(); });
+$('deafen').addEventListener('change', () => { settings.deafen = $('deafen').checked; saveSettings(); });
 $('quality').addEventListener('change', () => { settings.quality = $('quality').value; saveSettings(); $('qualityNote').textContent = 'Restart the game (reload the page or reopen the app) to apply.'; });
 function updateHelp() {
   if (globalThis.__padOn) { $('controlsHelp').innerHTML = 'Controller: left stick move &middot; right stick look &middot; RT fire &middot; LT aim &middot; A jump &middot; B crouch (hold: prone) &middot; L3 sprint &middot; X reload &middot; Y swap &middot; RB lethal &middot; LB tactical &middot; R3 melee &middot; D-pad scorestreaks &middot; Start pause &middot; full list and options in Settings &rarr; Controller'; return; }
@@ -7549,7 +7636,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
-  soundsThisFrame = 0;
+  soundsThisFrame = 0; stepsThisFrame = 0;
   pollPad(now, dt);
   $('rotate').classList.toggle('hidden', !(joined && isTouch && H > W));
 

@@ -297,8 +297,37 @@
   // level needed for each operator option (wearables)
   const OP_LOCKS = { skin: [1, 1, 1, 1, 1], face: [1, 2, 5, 10, 19], hair: [1, 1, 1, 1, 1], head: [1, 3, 14, 8, 17, 22, 1], uni: [1, 5, 10, 14, 24], gear: [1, 7, 1], acc: [1, 11, 16, 26, 30, 35, 39] };
   const opLevel = (key, i) => (OP_LOCKS[key] && OP_LOCKS[key][i]) || 1;
+  // ---- guns unlock with your player level; each gun's attachments unlock with that gun's own weapon level
+  const START_GUNS = ['thompson', 'mp40', 'garand', 'kar98k', 'trenchgun', 'colt'];
+  const SIDEARM_ORDER = ['colt', 'p38', 'tt33', 'nambu', 'revolver', 'makarov', 'cz75', 'm9', 'usp45', 'glock18', 'fiveseven', 'b93r', 'deagle'];
+  const GUN_LEVEL = {};
+  {
+    const eraRank = { ww2: 0, cw: 1, modern: 2 };
+    const rest = Object.keys(WEAPONS).filter((k) => !WEAPONS[k].secondary && !START_GUNS.includes(k));
+    const byEra = [0, 1, 2].map((e) => rest.filter((k) => eraRank[WEAPONS[k].era || 'ww2'] === e));
+    const order = [];
+    for (const list of byEra) { // interleave classes inside each era so every class keeps getting new guns
+      const groups = {}; for (const k of list) (groups[WEAPONS[k].cls] = groups[WEAPONS[k].cls] || []).push(k);
+      const keys = Object.keys(groups);
+      for (let i = 0; order.length < rest.length && keys.some((c) => groups[c][i]); i++) for (const c of keys) if (groups[c][i]) order.push(groups[c][i]);
+    }
+    order.forEach((k, i) => { GUN_LEVEL[k] = 2 + Math.floor(i * 46 / Math.max(1, order.length - 1)); });
+    for (const k of START_GUNS) GUN_LEVEL[k] = 1;
+    SIDEARM_ORDER.forEach((k, i) => { if (WEAPONS[k]) GUN_LEVEL[k] = i === 0 ? 1 : 3 * i + 1; });
+    for (const k of Object.keys(WEAPONS)) if (!GUN_LEVEL[k]) GUN_LEVEL[k] = 1;
+  }
+  const gunLevel = (id) => GUN_LEVEL[id] || 1;
+  const wpnXpToNext = (lvl) => 250 + 100 * lvl;
+  function weaponLevelInfo(id, xp) {
+    const w = WEAPONS[id]; const max = (w ? w.allowed.length : 0) + 1;
+    let level = 1, left = Math.max(0, xp | 0);
+    while (level < max && left >= wpnXpToNext(level)) { left -= wpnXpToNext(level); level++; }
+    return { level, into: left, need: level >= max ? 0 : wpnXpToNext(level), max: level >= max, next: level < max ? w.allowed[level - 1] : null };
+  }
+  const attLevel = (id, att) => { const w = WEAPONS[id]; const i = w ? w.allowed.indexOf(att) : -1; return i < 0 ? 99 : i + 2; };
   function unlocksAt(level) {
     const out = [];
+    for (const k of Object.keys(GUN_LEVEL)) if (GUN_LEVEL[k] === level && level > 1) out.push({ kind: WEAPONS[k].secondary ? 'Sidearm' : WEAPONS[k].cls, name: WEAPONS[k].name });
     for (const c of CAMOS) if (c.lvl === level && c.id !== 'none') out.push({ kind: 'Camo', name: c.name });
     for (const c of RETICLES) if (c.lvl === level && c.lvl > 1) out.push({ kind: 'Reticle', name: c.name });
     for (const c of RETICLE_COLORS) if (c.lvl === level && c.lvl > 1) out.push({ kind: 'Reticle color', name: c.name });
@@ -879,7 +908,7 @@
     hasLOS, hasLOS3, moveSpeed, applyMove, currentSpread, eyeHeight, bodyHeight, headZone, clamp,
     groundAt, stepMove, newMoveState, GRAVITY, JUMP_V, SPRINT_MAX,
     WEATHER, WEATHER_IDS, LETHALS, TACTICALS, PERKS, PERK_SLOTS, DEFAULT_PERKS, STARTER_CLASSES, streakCost, OPERATOR, OP_KEYS, cleanOperator, operatorCode,
-    MAX_LEVEL, xpToNext, levelInfo, CAMOS, RETICLES, RETICLE_COLORS, OP_LOCKS, opLevel, unlocksAt,
+    MAX_LEVEL, xpToNext, levelInfo, gunLevel, weaponLevelInfo, attLevel, wpnXpToNext, CAMOS, RETICLES, RETICLE_COLORS, OP_LOCKS, opLevel, unlocksAt,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Shared = api;

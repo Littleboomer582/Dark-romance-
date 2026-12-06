@@ -199,3 +199,7 @@ body.hardcore #bottomLeft, body.hardcore #ammo { display: none; }
 .rw-row.got { opacity: 1; }
 .rw-row .rw-lv { flex: 0 0 96px; color: #ffe2a4; font-weight: 600; }
 .rw-row em { color: #c8b98a; font-style: normal; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+.wlvl { position: relative; margin: 8px 0 4px; padding: 5px 10px 8px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: #e8dcb8; overflow: hidden; }
+.wlvl b { color: #ffe2a4; }
+.wlvl i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); }
+.lo-classes button:disabled, .lo-weapons button:disabled, .lo-sec button:disabled, .lo-atts button:disabled { opacity: .42; cursor: not-allowed; }

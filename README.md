@@ -97,6 +97,8 @@ An online **team-vs-team** (Allies vs Axis) **first-person** 3D WWII shooter bui
   - Jumping makes shots inaccurate.
 - **Levels and rewards** (REWARDS on the main menu):
   - **Earning XP:** every point you score in a match gives XP (kills, headshots, assists, captures, plants and more). You also get +300 XP for finishing a match and +600 XP for a win.
+  - **Guns unlock as you level up.** You start with the Thompson, MP40, M1 Garand, Kar98k, Trench Gun and M1911. New guns arrive every level or two, ending with the XM8 at level 48, and the sidearms unlock along the way.
+  - **Weapon levels:** every gun levels up on its own when you get kills and assists with it, and each weapon level unlocks that gun's next attachment. The loadout screen shows each gun's weapon level, its XP and the next attachment it will unlock.
   - **50 levels** unlock:
     - **14 weapon camos:** Olive Drab, Woodland, Desert Tan, Tiger Stripe, Splinter, Arctic, Digital, Urban, Red Tiger, Blue Tiger, Carbon Fiber, Gold (level 40), Diamond (level 45) and Dark Matter (level 50).
     - **Reticles for red dot and holographic sights:** Circle Dot, Chevron, Crosshair, Triangle, Ring, T-Dot, Skull and Star, in green, blue, yellow, purple or white.
